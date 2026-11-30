@@ -33,14 +33,12 @@ NextJS app for realtime voice chat.
 
 - `./app/page.tsx`: only `CenteredLayout`
 - `./chat/shell/CenteredLayout.tsx`: full-width centered voice-chat content
-- `./chat/components/Draggable.tsx`: generic draggable and activatable wrapper
-- `./chat/client.tsx`: `chat.AppChat`
+- `@inference/ui/components/Draggable`: generic draggable and activatable wrapper
 - `./chat/realtime/VoiceChatView.tsx`: provider selection
 - `./chat/realtime/RealtimeVoiceSession.tsx`: keyed realtime client session
 - `./config.ts`: server-only validated application environment
 - `./config.schema.ts`: Voice Chat application environment contract
 - `./chat/realtime/fastRtcAdapter.ts`: voice worker adapter
-- `./chat/options.ts`: chat UI `options` (append-only fetcher inline, no LLM transport)
 - `./chat/parts/`: a `part factory` per file
 - `./messages/`: vocabulary entrypoint (re-exports default locale)
 - `./chat/vocabulary/`: `en.ts` (default)
