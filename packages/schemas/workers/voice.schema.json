@@ -24,6 +24,19 @@
     },
     "realtime_turn": {
       "$ref": "#/$defs/RealtimeTurn"
+    },
+    "voice_personas": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "alloy",
+          "orracle",
+          "master",
+          "peppuccino",
+          "hedwig",
+          "lucian"
+        ]
+      }
     }
   },
   "$defs": {

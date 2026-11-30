@@ -8,7 +8,7 @@ NextJS app for realtime voice chat.
 
 - USE `@tanstack/ai/*`; utilize the library fully, no hand-rolling
 - NO hand-rolled chat state; `@tanstack/ai` owns conversation state
-- NO `useEffect`; `Draggable` may use `useRef` for transient pointer mechanics, voice UI may use `useOptimistic<RealtimeStatus>` for presentation only, and `VoiceChatView` may use `useState<VoiceProvider>` only for the adapter selector
+- NO `useEffect`; `Draggable` may use `useRef` for transient pointer mechanics, voice UI may use `useOptimistic<RealtimeStatus>` for presentation only, and `VoiceChatView` may use `useState<VoiceProvider>` only for the adapter selector and `useState<VoicePersona>` only for the persona selector
 - NO multiple components per file; NO `deprecated` component usage
 - NO inline component customization in chat config; extract it
 - DO let TS infer types; NO `any`, NO `as`; NO `lib|helpers|util`
@@ -123,6 +123,7 @@ NextJS app for realtime voice chat.
 **Approach**:
 - Select `ELEVENLABS`, `OPENAI`, or `VOICE_FASTRTC`; default to `ELEVENLABS`
 - Read and validate Voice Chat server environment through `config.ts`; app routes must not access `process.env` directly
+- Carry the selected `VoicePersona` (default `alloy`) into the `VOICE_FASTRTC` session request; the selectable list comes from the generated contract (`voice_personas`)
 - Call `connect` to start a session and establish WebRTC
 - Call `disconnect` to close the session
 - Show connection status and conversation mode from adapter events

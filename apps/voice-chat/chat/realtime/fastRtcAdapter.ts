@@ -6,6 +6,7 @@ import {
   type RealtimeAdapter,
   type RealtimeToken,
 } from "@tanstack/ai"
+import type { VoicePersona } from "./RealtimeVoiceSession"
 
 const emptyAudioData = () => new Uint8Array(0)
 
@@ -296,9 +297,11 @@ export const fastRtcAdapter: RealtimeAdapter = {
   },
 }
 
-export const getFastRtcToken = async (): Promise<RealtimeToken> => {
+export const getFastRtcToken = async (voice: VoicePersona): Promise<RealtimeToken> => {
   const response = await fetch("/api/voice/session", {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session: { voice } }),
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
   })

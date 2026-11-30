@@ -5,6 +5,7 @@ import { once } from "node:events"
 import { afterEach, describe, expect, it } from "vitest"
 import { createSessionResponse } from "../app/api/voice/session/createSessionResponse"
 import { postFastRtcOffer } from "../chat/realtime/fastRtcAdapter"
+import { api as voiceSchema } from "../dist/voice.schema"
 
 type CapturedRequest = {
   method: string | undefined
@@ -89,5 +90,24 @@ describe("voice realtime worker HTTP contract", () => {
     expect(endpoint.requests[0]).toMatchObject(JSON.parse(readFixture("signaling/expected-request.json")))
     expect(endpoint.requests[0]?.contentType).toMatch(/^multipart\/form-data; boundary=/)
     expect(endpoint.requests[0]?.body).toContain(offer)
+  })
+
+  it("forwards the selected voice persona to the worker", async () => {
+    const workerResponse = JSON.parse(readFixture("session/worker-response.json"))
+    workerResponse.rtc_configuration = readTurnConfiguration()
+    const endpoint = await startEndpoint({ status: 200, type: "application/json", body: JSON.stringify(workerResponse) })
+    const response = await createSessionResponse(
+      endpoint.url,
+      readFixture("session/server-token.txt"),
+      { voice: "orracle", type: "realtime", model: "test-model", instructions: "test" },
+    )
+    expect(response.status).toBe(200)
+    expect(JSON.parse(endpoint.requests[0]?.body ?? "{}")).toMatchObject({ session: { voice: "orracle" } })
+  })
+
+  it("declares selectable personas in the generated contract", () => {
+    const personas = voiceSchema.shape.voice_personas.unwrap()
+    expect(personas.element.safeParse("orracle").success).toBe(true)
+    expect(personas.element.safeParse("unknown-persona").success).toBe(false)
   })
 })

@@ -1,7 +1,13 @@
 import type { RealtimeToken } from "@tanstack/ai"
-import { api as voiceSchema } from "../../../../dist/voice.schema"
+import { api as voiceSchema, type Api } from "../../../../dist/voice.schema"
 
-export async function createSessionResponse(workerUrl?: string, workerAuthToken?: string) {
+type RealtimeSession = NonNullable<Api["realtime_session"]>
+
+export async function createSessionResponse(
+  workerUrl?: string,
+  workerAuthToken?: string,
+  session?: RealtimeSession,
+) {
   if (!workerUrl || !workerAuthToken) {
     return Response.json({ error: "Voice worker is not configured" }, { status: 503 })
   }
@@ -13,7 +19,7 @@ export async function createSessionResponse(workerUrl?: string, workerAuthToken?
         Authorization: `Bearer ${workerAuthToken}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ session }),
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     })

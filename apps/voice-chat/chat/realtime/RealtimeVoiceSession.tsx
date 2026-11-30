@@ -8,16 +8,25 @@ import { openaiRealtime } from "@tanstack/ai-openai"
 import { Draggable } from "@inference/ui/components/Draggable"
 import { Toast } from "@inference/ui/components/Toast"
 import { useMessageQueue } from "@inference/ui/hooks/useMessageQueue"
+import type { Api } from "@/dist/voice.schema"
 import { vocabulary } from "@/messages"
 import VoiceOrb from "@/chat/parts/voice-orb"
 import { fastRtcAdapter, getFastRtcToken } from "./fastRtcAdapter"
 
 export type VoiceProvider = "VOICE_FASTRTC" | "OPENAI" | "ELEVENLABS"
 
+export type VoicePersona = NonNullable<Api["voice_personas"]>[number]
+
 const isActiveStatus = (status: RealtimeStatus) =>
   status === "connected" || status === "connecting" || status === "reconnecting"
 
-export const RealtimeVoiceSession = ({ provider }: { provider: VoiceProvider }) => {
+export const RealtimeVoiceSession = ({
+  provider,
+  voice,
+}: {
+  provider: VoiceProvider
+  voice: VoicePersona
+}) => {
   const { messages, addMessage, removeMessage } = useMessageQueue()
   const { status, mode, connect, disconnect } = useRealtimeChat({
     adapter: provider === "OPENAI"
@@ -29,7 +38,7 @@ export const RealtimeVoiceSession = ({ provider }: { provider: VoiceProvider }) 
       ? getOpenAiToken
       : provider === "ELEVENLABS"
         ? getElevenLabsToken
-        : getFastRtcToken,
+        : () => getFastRtcToken(voice),
   })
   const [displayStatus, setDisplayStatus] = useOptimistic(status)
   const connectionQueue = useRef<Promise<void>>(Promise.resolve())

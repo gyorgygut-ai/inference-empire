@@ -3,10 +3,11 @@
 import { useState } from "react"
 import { Toggle } from "@inference/ui/components/Toggle"
 import { vocabulary } from "@/messages"
-import { RealtimeVoiceSession, type VoiceProvider } from "./RealtimeVoiceSession"
+import { RealtimeVoiceSession, type VoicePersona, type VoiceProvider } from "./RealtimeVoiceSession"
 
 export const VoiceChatView = () => {
   const [provider, setProvider] = useState<VoiceProvider>("ELEVENLABS")
+  const [persona] = useState<VoicePersona>("alloy")
 
   return (
     <>
@@ -22,7 +23,7 @@ export const VoiceChatView = () => {
           onValueChange={setProvider}
         />
       </div>
-      <RealtimeVoiceSession key={provider} provider={provider} />
+      <RealtimeVoiceSession key={provider} provider={provider} voice={persona} />
     </>
   )
 }

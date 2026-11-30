@@ -38,6 +38,7 @@
     "test-unit": {
       "executor": "dotenvx:run-commands",
       "cache": false,
+      "dependsOn": ["prebuild"],
       "options": {
         "command": "npx vitest run",
         "args": "--config apps/voice-chat/vitest.config.mts"
