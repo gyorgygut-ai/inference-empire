@@ -302,7 +302,7 @@ def test_build_app_handler_audio_history_failure_and_cleanup(worker):
     handler = app.state.stream.event_handler
     assert isinstance(handler, ReplyOnPause)
     assert app.state.stream.concurrency_limit == 2
-    assert handler.can_interrupt is False
+    assert handler.can_interrupt is True
     silence = np.zeros(int(SAMPLE_RATE * TURN_AUDIO_CHUNK_DURATION), dtype=np.int16)
     assert handler.determine_pause(silence, SAMPLE_RATE, handler.state.new())
     samples = np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16)
@@ -366,6 +366,61 @@ def test_handler_emits_audio_before_tts_generation_finishes(worker):
             current_context.reset(context_token)
 
     asyncio.run(run())
+
+
+def test_handler_barge_in_stops_active_reply_and_allows_next_turn(worker, monkeypatch):
+    _, app, inference = worker
+    handler = app.state.stream.event_handler
+    turn_handler = app.state.turn_handler
+    inference.stream_started.clear()
+    inference.stream_finished.clear()
+    inference.release_stream.clear()
+    samples = np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16)
+    interrupted = threading.Event()
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        handler._loop = loop
+        context_token = current_context.set(Context(webrtc_id="barge-in-session"))
+        channel_token = current_channel.set(StubDataChannel())
+        reply = app.state.turn_handler((SAMPLE_RATE, samples))
+        handler.generator = reply
+        handler.state.responding = True
+        monkeypatch.setattr(handler, "determine_pause", lambda *_: True)
+        monkeypatch.setattr(handler, "_clear_queue", lambda: None)
+        try:
+            rate, audio = await asyncio.wait_for(anext(reply), timeout=1)
+            assert rate == SAMPLE_RATE and audio.dtype == np.int16
+            assert inference.stream_started.wait(timeout=1)
+            await asyncio.to_thread(handler.receive, (SAMPLE_RATE, samples))
+            assert interrupted.wait(timeout=1)
+            assert not inference.stream_finished.is_set()
+        finally:
+            inference.release_stream.set()
+            await reply.aclose()
+            current_channel.reset(channel_token)
+            current_context.reset(context_token)
+
+    async def tracked_turn(audio):
+        try:
+            async for frame in turn_handler(audio):
+                yield frame
+        finally:
+            interrupted.set()
+
+    monkeypatch.setattr(app.state, "turn_handler", tracked_turn)
+    asyncio.run(run())
+
+    next_turn = process_turn(
+        app, "barge-in-session", samples, StubDataChannel()
+    )
+    assert next_turn
+    assert len(inference.speech_requests) == 2
+    assert [message["role"] for message in app.state.histories.get("barge-in-session")] == [
+        "system",
+        "user",
+        "assistant",
+    ]
 
 
 def test_handler_yields_heartbeat_while_inference_is_pending(worker, monkeypatch):
