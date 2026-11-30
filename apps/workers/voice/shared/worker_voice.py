@@ -69,7 +69,13 @@ class SessionTokens:
         self._tokens: dict[str, tuple[float, str]] = {}
 
     def create(self, voice: str = DEFAULT_VOICE) -> tuple[str, int]:
-        expires_at = int(time.time()) + self.ttl_seconds
+        now = time.time()
+        expires_at = int(now) + self.ttl_seconds
+        self._tokens = {
+            token: entry
+            for token, entry in self._tokens.items()
+            if entry[0] > now
+        }
         token = secrets.token_urlsafe(32)
         self._tokens[token] = (float(expires_at), voice)
         return token, expires_at

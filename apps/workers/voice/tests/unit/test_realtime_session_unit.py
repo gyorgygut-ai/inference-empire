@@ -274,6 +274,19 @@ def test_session_tokens_expire(monkeypatch):
     assert not tokens.validate(token)
 
 
+def test_session_tokens_prune_expired_entries_when_creating(monkeypatch):
+    now = 1_000.0
+    monkeypatch.setattr("shared.worker_voice.time.time", lambda: now)
+    tokens = SessionTokens()
+    expired_token, _ = tokens.create()
+
+    now = 1_060.0
+    new_token, _ = tokens.create()
+
+    assert expired_token not in tokens._tokens
+    assert tokens.validate(new_token)
+
+
 def test_session_tokens_retain_effective_voice():
     tokens = SessionTokens()
     token, _ = tokens.create("alloy")
