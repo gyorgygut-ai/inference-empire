@@ -2,19 +2,29 @@
 
 Realtime voice worker. Client connects directly over WebRTC.
 
-**Reference Voices**:
-
-- In untracked `{projectRoot}/references`
-- Reference voices are `.wav` files
-- `:predeploy-beam` seeds voices to volume
-- Must work without references; default and `null` voice normalize to `alloy`
-- Explicit `alloy` uses default synthesis; a catalog name selects its `.wav` reference
+---
 
 ## SPECS
 
-## Hugging Face authentication
+**Voice Cloning**:
 
-Authenticate every Hugging Face Hub request with `SECRET_HUGGINGFACE_TOKEN`. Pass the token directly to Hub APIs and initialize Hub authentication before libraries perform internal downloads.
+- **Problem**: I want to use reference voices for voice generation
+- **Structure**: 
+  - A `./references/{voice}` folder per persona
+  - `{voice}/reference.wav`: the reference voice file
+  - `{voice}/transcript.md`: reference transcript, optional, use if available
+  - `{voice}/voice-prompt.md`: personality prompt to be used for that voice
+  - `{voice}/conditioning.pt`: pre-generated, to be used when generating
+  - `{voice}/manifest.json`: uniform, describes best settings voice + last similarity score
+- **Approach**: 
+  - Default voice: `alloy` 
+  - Untracked: `reference.wav`, `transcript.md`
+  - Tracked: `./references`, `voice-prompt.md`, `conditioning.pt`, `manifest.json`
+  - Pregeneration: one generic tool that generates `conditioning.pt` and `manifest.json`
+  - Voice generation: use `conditining.pt`, `voice-prompt.md`, `manifest.json`
+  - Scoring: use `SpeechBrain`. one generic tool to score voice generations against reference
+  - Similarity: a minimum similarity score of `0.5` is required, and proven by manifest
+- **Outcome**: Voice generations with proven high similarity
 
 **Authentication**:
 

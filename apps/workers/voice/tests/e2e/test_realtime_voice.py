@@ -202,9 +202,17 @@ async def _call_returns_audio() -> bool:
     peer, player, _, received_audio, output_rms, messages, _ = await _start_call()
     try:
         await _wait_for_audio(received_audio, messages)
+        ice_transport = peer.sctp.transport._transport
+        selected_pairs = ice_transport._connection._nominated.values()
+        relayed = any(
+            pair.local_candidate.type == "relay"
+            or pair.remote_candidate.type == "relay"
+            for pair in selected_pairs
+        )
         return (
             peer.connectionState == "connected"
             and max(output_rms, default=0) > 32
+            and relayed
         )
     finally:
         await peer.close()
