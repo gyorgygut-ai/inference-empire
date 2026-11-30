@@ -59,6 +59,10 @@ def build_app() -> FastAPI:
             raise HTTPException(status_code=422, detail="input is required")
         if body.get("response_format", "wav") != "wav":
             raise HTTPException(status_code=422, detail="Only wav response_format is supported")
+        if (body.get("voice") or "alloy").casefold() != "alloy" and not body.get(
+            "conditioning_base64"
+        ):
+            raise HTTPException(status_code=422, detail="Voice conditioning is required")
         request_count += 1
         return {
             "audio_base64": base64.b64encode(_wav(_pcm())).decode("ascii"),
@@ -73,6 +77,10 @@ def build_app() -> FastAPI:
         body = await request.json()
         if not isinstance(body, dict) or not isinstance(body.get("input"), str) or not body["input"].strip():
             raise HTTPException(status_code=422, detail="input is required")
+        if (body.get("voice") or "alloy").casefold() != "alloy" and not body.get(
+            "conditioning_base64"
+        ):
+            raise HTTPException(status_code=422, detail="Voice conditioning is required")
         request_count += 1
         return StreamingResponse(
             iter((_pcm(),)),

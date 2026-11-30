@@ -2,6 +2,7 @@ import base64
 import io
 import os
 import wave
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,12 +11,50 @@ from fastapi.testclient import TestClient
 from shared.worker_tts_audio_speech import (
     build_app,
     encode_audio,
+    select_device,
     stream_synthesize,
     synthesize,
 )
 from tests.stub_services import tts_generator_stub
 
 TTS_API_KEY = "tts-test-key"
+
+
+def test_local_device_auto_selects_mps_on_apple_silicon():
+    torch = SimpleNamespace(
+        cuda=SimpleNamespace(is_available=lambda: False),
+        backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: True)),
+    )
+
+    assert select_device(torch, "auto", is_apple_silicon=True) == "mps"
+
+
+def test_device_auto_falls_back_to_cpu_without_accelerator():
+    torch = SimpleNamespace(
+        cuda=SimpleNamespace(is_available=lambda: False),
+        backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: False)),
+    )
+
+    assert select_device(torch, None, is_apple_silicon=True) == "cpu"
+
+
+def test_device_auto_prefers_cuda_when_available():
+    torch = SimpleNamespace(
+        cuda=SimpleNamespace(is_available=lambda: True),
+        backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: True)),
+    )
+
+    assert select_device(torch, "auto", is_apple_silicon=True) == "cuda"
+
+
+def test_device_override_rejects_unavailable_accelerator():
+    torch = SimpleNamespace(
+        cuda=SimpleNamespace(is_available=lambda: False),
+        backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: False)),
+    )
+
+    with pytest.raises(RuntimeError, match="TTS_DEVICE='mps' is unavailable"):
+        select_device(torch, "mps", is_apple_silicon=True)
 
 
 @pytest.fixture
@@ -182,6 +221,7 @@ def test_stream_synthesize_yields_each_model_chunk_as_pcm16():
 
     class StreamingModel:
         sr = 24_000
+        conds = None
 
         def generate_stream(self, text, **kwargs):
             assert text == "hello streaming"
@@ -262,7 +302,31 @@ def test_tts_endpoint_rejects_malformed_wav():
     assert response.status_code == 502
 
 
-def test_synthesize_uses_reference_audio_prompt():
+def test_synthesize_loads_conditioning_and_applies_persona_settings(monkeypatch):
+    import shared.worker_tts_audio_speech as worker_tts
+
+    conditioning_object = object()
+
+    class Conditionals:
+        @classmethod
+        def load(cls, file, map_location):
+            assert file.read() == b"conditioning bytes"
+            assert map_location == "cpu"
+            return cls()
+
+        def to(self, device):
+            assert device == "cpu"
+            return conditioning_object
+
+    original_import = worker_tts.importlib.import_module
+    monkeypatch.setattr(
+        worker_tts.importlib,
+        "import_module",
+        lambda name: SimpleNamespace(Conditionals=Conditionals)
+        if name == "chatterbox.tts"
+        else original_import(name),
+    )
+
     class FakeGenerated:
         def squeeze(self):
             return self
@@ -278,31 +342,28 @@ def test_synthesize_uses_reference_audio_prompt():
 
     class FakeModel:
         sr = 24_000
+        device = "cpu"
+        conds = "default conditionals"
 
         def generate(self, text, **kwargs):
             assert text == "hello from a reference voice"
-            reference_path = kwargs["audio_prompt_path"]
-            with wave.open(reference_path, "rb") as reference:
-                assert reference.getnchannels() == 1
-                assert reference.getframerate() == 24_000
-                assert reference.readframes(reference.getnframes())
+            assert kwargs == {"exaggeration": 0.3, "temperature": 0.7}
+            assert self.conds is conditioning_object
             return FakeGenerated()
 
-    reference_audio = base64.b64decode(
-        encode_audio(np.ones(240, dtype=np.float32) * 0.1, 24_000).audio_base64,
-        validate=True,
-    )
-    reference = base64.b64encode(reference_audio).decode("ascii")
+    model = FakeModel()
     request = Input(
         model="resembleai_chatterbox_tts",
         input="hello from a reference voice",
         voice="GUT",
-        reference_audio_base64=reference,
+        conditioning_base64=base64.b64encode(b"conditioning bytes").decode("ascii"),
+        settings={"exaggeration": 0.3, "temperature": 0.7},
     )
 
-    response = synthesize(request, model=FakeModel())
+    response = synthesize(request, model=model)
     assert response.format == "wav"
     assert response.sample_rate == 24_000
+    assert model.conds == "default conditionals"
 
 
 def test_synthesize_null_voice_uses_alloy_without_reference():
@@ -321,6 +382,7 @@ def test_synthesize_null_voice_uses_alloy_without_reference():
 
     class FakeModel:
         sr = 24_000
+        conds = None
 
         def generate(self, text, **kwargs):
             assert text == "alloy output"

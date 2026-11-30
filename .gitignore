@@ -57,6 +57,7 @@ archive/
 # Generated files
 **/manifest.json
 *.shortcut
+**/hf-cache/
 
 # Flash
 .flash/

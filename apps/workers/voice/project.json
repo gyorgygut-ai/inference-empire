@@ -11,7 +11,6 @@
       "inputs": [
         "{projectRoot}/worker_voice_realtime_session_beam.py",
         "{projectRoot}/shared/**/*.py",
-        "{projectRoot}/tools/seed_reference_voices.py",
         "{projectRoot}/references/**/*",
         "{workspaceRoot}/nx.json",
         "{workspaceRoot}/package.json",
@@ -45,7 +44,6 @@
         "args": "worker_voice_realtime_session_beam.py:generate"
       },
       "dependsOn": [
-        "predeploy-beam",
         "prebuild",
         "worker-stt:deploy-beam",
         "worker-llm:deploy-beam",
@@ -57,15 +55,6 @@
       "dependsOn": ["deploy-beam"],
       "cache": false
     },
-    "predeploy-beam": {
-      "executor": "dotenvx:run-commands",
-      "cache": false,
-      "options": {
-        "cwd": "{projectRoot}",
-        "command": "uv run --locked python",
-        "args": "tools/seed_reference_voices.py"
-      }
-    },
     "test-unit": {
       "executor": "dotenvx:run-commands",
       "cache": false,
@@ -73,7 +62,7 @@
       "options": {
         "cwd": "{projectRoot}",
         "command": "uv run --locked pytest",
-        "args": "tests/unit/test_realtime_session_unit.py"
+        "args": "tests/unit"
       }
     },
     "test-integration": {
@@ -103,6 +92,35 @@
         },
         "command": "uv run --locked --project apps/workers/voice pytest",
         "args": "apps/workers/voice/tests/integration/test_inference_backends.py"
+      }
+    },
+    "dev-local": {
+      "executor": "dotenvx:run-commands",
+      "continuous": true,
+      "cache": false,
+      "readyWhen": {
+        "url": "http://127.0.0.1:{env.DEV_VOICE_WORKER_PORT}/health"
+      },
+      "dependsOn": [
+        { "projects": ["worker-stt"], "target": "dev-local", "waitFor": "ready" },
+        { "projects": ["worker-llm"], "target": "dev-local", "waitFor": "ready" },
+        { "projects": ["worker-tts"], "target": "dev-local", "waitFor": "ready" }
+      ],
+      "options": {
+        "cwd": "{projectRoot}",
+        "env": {
+          "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}",
+          "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
+          "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
+          "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:18761",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
+          "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:18762",
+          "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
+          "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:18764",
+          "VOICE_REFERENCES_DIR": "tests/fixtures"
+        },
+        "command": "uv run --locked uvicorn",
+        "args": "shared.worker_voice:build_app --factory --host 127.0.0.1 --port=\"$DEV_VOICE_WORKER_PORT\""
       }
     },
     "dev-beam": {
@@ -168,7 +186,7 @@
       "cache": false,
       "dependsOn": [
         "prebuild",
-        { "target": "dev-beam", "waitFor": "ready" }
+        { "target": "dev-local", "waitFor": "ready" }
       ],
       "options": {
         "cwd": "{workspaceRoot}",

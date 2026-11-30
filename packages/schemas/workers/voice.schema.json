@@ -24,22 +24,22 @@
     },
     "realtime_turn": {
       "$ref": "#/$defs/RealtimeTurn"
-    },
-    "voice_personas": {
-      "type": "array",
-      "items": {
-        "enum": [
-          "alloy",
-          "orracle",
-          "master",
-          "peppuccino",
-          "hedwig",
-          "lucian"
-        ]
-      }
     }
   },
+  "x-voice-catalog": [
+    { "id": "alloy", "name": "Alloy", "target": "deploy" },
+    { "id": "orracle", "name": "Orracle", "target": "deploy" },
+    { "id": "master", "name": "Master", "target": "deploy" },
+    { "id": "peppuccino", "name": "Peppuccino", "target": "deploy" },
+    { "id": "hedwig", "name": "Hedwig", "target": "deploy" },
+    { "id": "lucian", "name": "Lucian", "target": "deploy" }
+  ],
   "$defs": {
+    "AvailabilityTarget": {
+      "type": "string",
+      "enum": ["dev", "deploy"],
+      "description": "The target where a voice is available and every lower target where it is inherited."
+    },
     "Input": {
       "additionalProperties": false,
       "properties": {

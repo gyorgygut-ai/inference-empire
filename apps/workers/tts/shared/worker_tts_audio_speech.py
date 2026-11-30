@@ -7,7 +7,6 @@ import logging
 import os
 import platform
 import sys
-import tempfile
 import threading
 import wave
 from typing import TYPE_CHECKING, Any
@@ -73,6 +72,23 @@ def encode_audio(audio: np.ndarray, sample_rate: int) -> Output:
     )
 
 
+def select_device(torch: Any, requested_device: str | None, is_apple_silicon: bool) -> str:
+    requested = (requested_device or "auto").strip().casefold()
+    if requested == "auto":
+        if torch.cuda.is_available():
+            return "cuda"
+        if is_apple_silicon and torch.backends.mps.is_available():
+            return "mps"
+        return "cpu"
+    if requested == "cpu":
+        return "cpu"
+    if requested == "cuda" and torch.cuda.is_available():
+        return "cuda"
+    if requested == "mps" and is_apple_silicon and torch.backends.mps.is_available():
+        return "mps"
+    raise RuntimeError(f"Requested TTS_DEVICE={requested!r} is unavailable")
+
+
 def load_model() -> Any:
     global MODEL_STATE
     with MODEL_LOCK:
@@ -89,6 +105,7 @@ def load_model() -> Any:
             is_apple_silicon = (
                 sys.platform == "darwin" and platform.machine() == "arm64"
             )
+            device = select_device(torch, os.environ.get("TTS_DEVICE"), is_apple_silicon)
             if is_apple_silicon:
                 original_torch_load = torch.load
 
@@ -112,16 +129,6 @@ def load_model() -> Any:
                 raise RuntimeError("Chatterbox package repo differs from the declared model")
 
             if is_apple_silicon:
-                if torch.backends.mps.is_available():
-                    device = "mps"
-                elif torch.cuda.is_available():
-                    device = "cuda"
-                else:
-                    device = "cpu"
-
-                if os.environ.get("TTS_EXPECT_DEVICE") == "mps" and device != "mps":
-                    raise RuntimeError("MPS is required for this local TTS verification")
-
                 model = chatterbox.ChatterboxTTS.from_pretrained(device="cpu")
                 if device != "cpu":
                     model.t3 = model.t3.to(device)
@@ -132,7 +139,6 @@ def load_model() -> Any:
                 model.device = device
                 MODEL_STATE = model
             else:
-                device = "cuda" if torch.cuda.is_available() else "cpu"
                 MODEL_STATE = chatterbox.ChatterboxTTS.from_pretrained(device=device)
             logger.info("Loaded Chatterbox model on %s", device)
         finally:
@@ -140,39 +146,46 @@ def load_model() -> Any:
         return MODEL_STATE
 
 
+def load_conditionals(conditioning_base64: str, device: str) -> Any:
+    try:
+        conditioning = base64.b64decode(conditioning_base64, validate=True)
+    except ValueError as error:
+        raise ValueError("Voice conditioning is not valid base64") from error
+    if not conditioning:
+        raise ValueError("Voice conditioning is empty")
+    try:
+        chatterbox = importlib.import_module("chatterbox.tts")
+        conditionals = chatterbox.Conditionals.load(
+            io.BytesIO(conditioning),
+            map_location="cpu",
+        )
+    except Exception as error:
+        raise ValueError("Voice conditioning is invalid") from error
+    return conditionals.to(device)
+
+
 def synthesize(request: Input, model: Any | None = None) -> Output:
     if request.response_format not in (None, "wav"):
         raise ValueError("Only wav response_format is supported")
     engine = model if model is not None else load_model()
     voice = request.voice or "alloy"
-    reference_audio_base64 = request.reference_audio_base64
-    if voice.casefold() == "alloy":
-        with MODEL_LOCK:
-            generated = engine.generate(request.input)
-    else:
-        if not reference_audio_base64:
-            raise ValueError("Reference audio is required for a reference voice")
+    conditioning_base64 = request.conditioning_base64
+    if voice.casefold() != "alloy" and not conditioning_base64:
+        raise ValueError("Voice conditioning is required for a reference voice")
+    settings = (
+        request.settings.model_dump(exclude_none=True) if request.settings else {}
+    )
+    with MODEL_LOCK:
+        previous_conditionals = engine.conds
         try:
-            reference_audio = base64.b64decode(reference_audio_base64, validate=True)
-            with wave.open(io.BytesIO(reference_audio), "rb") as wav:
-                if (
-                    wav.getnchannels() != 1
-                    or wav.getsampwidth() != 2
-                    or wav.getframerate() <= 0
-                    or wav.getnframes() == 0
-                ):
-                    raise ValueError("Reference audio must be non-empty mono PCM WAV")
-        except (ValueError, wave.Error, EOFError) as error:
-            raise ValueError("Reference audio is not a valid WAV file") from error
-        with tempfile.TemporaryDirectory(prefix="worker-tts-voice-") as directory:
-            reference_path = os.path.join(directory, "reference.wav")
-            with open(reference_path, "wb") as reference_file:
-                reference_file.write(reference_audio)
-            with MODEL_LOCK:
-                generated = engine.generate(
-                    request.input,
-                    audio_prompt_path=reference_path,
+            if conditioning_base64:
+                engine.conds = load_conditionals(
+                    conditioning_base64,
+                    str(getattr(engine, "device", "cpu")),
                 )
+            generated = engine.generate(request.input, **settings)
+        finally:
+            engine.conds = previous_conditionals
     audio = np.asarray(generated.squeeze().detach().cpu(), dtype=np.float32).reshape(-1)
     speed = float(request.speed) if request.speed is not None else 1.0
     if speed != 1.0 and audio.size:
@@ -187,59 +200,47 @@ def stream_synthesize(request: Input, model: Any | None = None) -> Iterator[byte
         raise ValueError("Only wav response_format is supported")
     engine = model if model is not None else load_model()
     voice = request.voice or "alloy"
-    reference_path = None
-    reference_context = None
-    if voice.casefold() != "alloy":
-        if not request.reference_audio_base64:
-            raise ValueError("Reference audio is required for a reference voice")
-        try:
-            reference_audio = base64.b64decode(
-                request.reference_audio_base64, validate=True
-            )
-            with wave.open(io.BytesIO(reference_audio), "rb") as wav:
-                if (
-                    wav.getnchannels() != 1
-                    or wav.getsampwidth() != 2
-                    or wav.getframerate() <= 0
-                    or wav.getnframes() == 0
-                ):
-                    raise ValueError("Reference audio must be non-empty mono PCM WAV")
-        except (ValueError, wave.Error, EOFError) as error:
-            raise ValueError("Reference audio is not a valid WAV file") from error
-        reference_context = tempfile.TemporaryDirectory(prefix="worker-tts-voice-")
-        reference_path = os.path.join(reference_context.name, "reference.wav")
-        with open(reference_path, "wb") as reference_file:
-            reference_file.write(reference_audio)
+    conditioning_base64 = request.conditioning_base64
+    if voice.casefold() != "alloy" and not conditioning_base64:
+        raise ValueError("Voice conditioning is required for a reference voice")
 
-    try:
-        stream_kwargs = (
-            {"audio_prompt_path": reference_path} if reference_path is not None else {}
-        )
-        chunks = engine.generate_stream(request.input, **stream_kwargs)
-        emitted_audio = False
-        for audio_chunk, _metrics in chunks:
-            samples = np.asarray(
-                audio_chunk.squeeze().detach().cpu(), dtype=np.float32
-            ).reshape(-1)
-            if samples.size == 0 or not np.isfinite(samples).all():
-                raise ValueError("TTS returned invalid audio chunk")
-            rate = int(getattr(engine, "sr", SAMPLE_RATE))
-            if rate != SAMPLE_RATE:
-                output_size = max(1, round(samples.size * SAMPLE_RATE / rate))
-                samples = np.interp(
-                    np.linspace(0, samples.size - 1, output_size),
-                    np.arange(samples.size),
-                    samples,
-                ).astype(np.float32)
-            if float(np.max(np.abs(samples))) < 0.001:
-                continue
-            emitted_audio = True
-            yield (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2").tobytes()
-        if not emitted_audio:
-            raise ValueError("TTS returned empty or silent audio")
-    finally:
-        if reference_context is not None:
-            reference_context.cleanup()
+    with MODEL_LOCK:
+        previous_conditionals = engine.conds
+        try:
+            if conditioning_base64:
+                engine.conds = load_conditionals(
+                    conditioning_base64,
+                    str(getattr(engine, "device", "cpu")),
+                )
+            settings = (
+                request.settings.model_dump(exclude_none=True)
+                if request.settings
+                else {}
+            )
+            chunks = engine.generate_stream(request.input, **settings)
+            emitted_audio = False
+            for audio_chunk, _metrics in chunks:
+                samples = np.asarray(
+                    audio_chunk.squeeze().detach().cpu(), dtype=np.float32
+                ).reshape(-1)
+                if samples.size == 0 or not np.isfinite(samples).all():
+                    raise ValueError("TTS returned invalid audio chunk")
+                rate = int(getattr(engine, "sr", SAMPLE_RATE))
+                if rate != SAMPLE_RATE:
+                    output_size = max(1, round(samples.size * SAMPLE_RATE / rate))
+                    samples = np.interp(
+                        np.linspace(0, samples.size - 1, output_size),
+                        np.arange(samples.size),
+                        samples,
+                    ).astype(np.float32)
+                if float(np.max(np.abs(samples))) < 0.001:
+                    continue
+                emitted_audio = True
+                yield (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2").tobytes()
+            if not emitted_audio:
+                raise ValueError("TTS returned empty or silent audio")
+        finally:
+            engine.conds = previous_conditionals
 
 
 def build_app(
@@ -260,10 +261,10 @@ def build_app(
         if request.response_format not in (None, "wav"):
             raise HTTPException(status_code=422, detail="Only wav response_format is supported")
         voice = request.voice or "alloy"
-        if voice.casefold() != "alloy" and not request.reference_audio_base64:
+        if voice.casefold() != "alloy" and not request.conditioning_base64:
             raise HTTPException(
                 status_code=422,
-                detail="Reference audio is required for a reference voice",
+                detail="Voice conditioning is required for a reference voice",
             )
         try:
             result = generator(request)
@@ -297,10 +298,10 @@ def build_app(
         require_bearer_token(http_request, expected_api_key)
         if request.response_format not in (None, "wav"):
             raise HTTPException(status_code=422, detail="Only wav response_format is supported")
-        if (request.voice or "alloy").casefold() != "alloy" and not request.reference_audio_base64:
+        if (request.voice or "alloy").casefold() != "alloy" and not request.conditioning_base64:
             raise HTTPException(
                 status_code=422,
-                detail="Reference audio is required for a reference voice",
+                detail="Voice conditioning is required for a reference voice",
             )
         audio_chunks = streaming_generator(request)
         if os.environ.get("TTS_EXPECT_DEVICE") == "mps":

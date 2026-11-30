@@ -14,7 +14,17 @@
         "model": {"minLength": 1, "title": "Model", "type": "string"},
         "input": {"minLength": 1, "title": "Input", "type": "string"},
         "voice": {"default": "alloy", "minLength": 1, "title": "Voice", "type": ["string", "null"]},
-        "reference_audio_base64": {"title": "Reference Audio Base64", "type": "string"},
+        "conditioning_base64": {"title": "Conditioning Base64", "type": "string"},
+        "settings": {
+          "additionalProperties": false,
+          "properties": {
+            "exaggeration": {"title": "Exaggeration", "type": "number"},
+            "cfg_weight": {"title": "CFG Weight", "type": "number"},
+            "temperature": {"title": "Temperature", "type": "number"}
+          },
+          "title": "Settings",
+          "type": "object"
+        },
         "response_format": {"default": "wav", "enum": ["wav"], "title": "Response Format", "type": "string"},
         "speed": {"default": 1.0, "exclusiveMinimum": 0, "maximum": 4.0, "minimum": 0.25, "title": "Speed", "type": "number"}
       },

@@ -7,10 +7,12 @@ import json
 import logging
 import os
 import queue
+import re
 import secrets
 import threading
 import time
 import uuid
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -27,6 +29,14 @@ SAMPLE_RATE = 24_000
 TOKEN_TTL_SECONDS = 60
 MAX_HISTORY_MESSAGES = 20
 DEFAULT_VOICE = "alloy"
+LEGACY_VOICE_ALIASES = {
+    "gut": "orracle",
+    "gutai": "orracle",
+    "bo": "master",
+    "bp": "peppuccino",
+    "ff": "hedwig",
+    "sa": "lucian",
+}
 REFERENCE_VOICES_DIR = Path(
     os.environ.get(
         "VOICE_REFERENCES_DIR",
@@ -44,16 +54,27 @@ SYSTEM_MESSAGE = "You are a concise, helpful voice assistant."
 logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class ResolvedVoice:
+    name: str
+    system_message: str
+    conditioning: bytes | None = None
+    settings: dict[str, float] = field(default_factory=dict)
+
+
 class InferencePipeline(Protocol):
     def transcribe(self, audio: bytes, filename: str) -> str: ...
 
     def complete(self, messages: list[dict[str, str]]) -> str: ...
 
+    def stream_complete(self, messages: list[dict[str, str]]) -> Iterator[str]: ...
+
     def stream_speak(
         self,
         text: str,
         voice: str,
-        reference_audio: bytes | None = None,
+        conditioning: bytes | None = None,
+        settings: dict[str, float] | None = None,
     ) -> Iterator[np.ndarray]: ...
 
 
@@ -145,43 +166,48 @@ def _wav_bytes(audio: np.ndarray) -> bytes:
     return buffer.getvalue()
 
 
-def resolve_voice(voice: str | None) -> tuple[str, str, bytes | None]:
+def resolve_voice(voice: str | None) -> ResolvedVoice:
     requested = (voice or DEFAULT_VOICE).strip()
     if not requested or requested.casefold() == DEFAULT_VOICE:
-        return DEFAULT_VOICE, SYSTEM_MESSAGE, None
+        return ResolvedVoice(DEFAULT_VOICE, SYSTEM_MESSAGE)
 
-    manifest = REFERENCE_VOICES_DIR / "voices.json"
-    if not manifest.is_file():
-        return DEFAULT_VOICE, SYSTEM_MESSAGE, None
+    persona_name = LEGACY_VOICE_ALIASES.get(requested.casefold(), requested)
+    persona_dir = next(
+        (
+            path
+            for path in REFERENCE_VOICES_DIR.iterdir()
+            if path.is_dir() and path.name.casefold() == persona_name.casefold()
+        ),
+        None,
+    ) if REFERENCE_VOICES_DIR.is_dir() else None
+    if persona_dir is None:
+        return ResolvedVoice(DEFAULT_VOICE, SYSTEM_MESSAGE)
+
+    manifest_path = persona_dir / "manifest.json"
+    prompt_path = persona_dir / "voice-prompt.md"
+    conditioning_path = persona_dir / "conditioning.pt"
     try:
-        entries = json.loads(manifest.read_text(encoding="utf-8"))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        prompt = prompt_path.read_text(encoding="utf-8").strip()
+        conditioning = conditioning_path.read_bytes()
     except (OSError, ValueError):
-        logger.exception("Unable to read reference voice manifest")
-        return DEFAULT_VOICE, SYSTEM_MESSAGE, None
+        logger.exception("Unable to load persona assets for %s", persona_dir.name)
+        return ResolvedVoice(DEFAULT_VOICE, SYSTEM_MESSAGE)
 
-    if not isinstance(entries, list):
-        return DEFAULT_VOICE, SYSTEM_MESSAGE, None
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        name = entry.get("name")
-        filename = entry.get("path")
-        if (
-            not isinstance(name, str)
-            or not isinstance(filename, str)
-            or Path(filename).name != filename
-            or name.casefold() != requested.casefold()
-        ):
-            continue
-        reference_path = REFERENCE_VOICES_DIR / filename
-        try:
-            reference_audio = reference_path.read_bytes()
-        except OSError:
-            return DEFAULT_VOICE, SYSTEM_MESSAGE, None
-        prompt = entry.get("prompt")
-        system_message = prompt if isinstance(prompt, str) and prompt.strip() else SYSTEM_MESSAGE
-        return name, system_message, reference_audio
-    return DEFAULT_VOICE, SYSTEM_MESSAGE, None
+    if (
+        not isinstance(manifest, dict)
+        or not isinstance(manifest.get("settings"), dict)
+        or not prompt
+        or not conditioning
+    ):
+        logger.error("Persona assets are incomplete for %s", persona_dir.name)
+        return ResolvedVoice(DEFAULT_VOICE, SYSTEM_MESSAGE)
+    return ResolvedVoice(
+        requested,
+        prompt,
+        conditioning,
+        manifest["settings"],
+    )
 
 
 def _float_audio(audio: np.ndarray) -> np.ndarray:
@@ -211,15 +237,7 @@ def run_turn(
     client: InferencePipeline,
     history: list[dict[str, str]],
 ) -> tuple[str, str]:
-    if sample_rate != SAMPLE_RATE:
-        raise TurnError("stt", "input sample rate is not 24 kHz")
-    samples = _float_audio(audio)
-    try:
-        transcript = client.transcribe(_wav_bytes(samples), "audio.wav")
-        if not transcript.strip():
-            raise ValueError("empty transcript")
-    except Exception as error:
-        raise TurnError("stt", "transcription failed") from error
+    transcript = transcribe_turn(audio, sample_rate, client)
 
     messages = [*history, {"role": "user", "content": transcript}]
     try:
@@ -230,6 +248,23 @@ def run_turn(
         raise TurnError("llm", "completion failed") from error
 
     return transcript, reply
+
+
+def transcribe_turn(
+    audio: np.ndarray,
+    sample_rate: int,
+    client: InferencePipeline,
+) -> str:
+    if sample_rate != SAMPLE_RATE:
+        raise TurnError("stt", "input sample rate is not 24 kHz")
+    samples = _float_audio(audio)
+    try:
+        transcript = client.transcribe(_wav_bytes(samples), "audio.wav")
+        if not transcript.strip():
+            raise ValueError("empty transcript")
+    except Exception as error:
+        raise TurnError("stt", "transcription failed") from error
+    return transcript.strip()
 
 
 def build_app(
@@ -293,10 +328,12 @@ def build_app(
         session_id = get_current_context().webrtc_id
         sample_rate, samples = audio
         lock = histories.lock(session_id)
-        voice_name, system_message, reference_audio = await asyncio.to_thread(
+        voice_config = await asyncio.to_thread(
             resolve_voice,
             session_voices.get(session_id),
         )
+        voice_name = voice_config.name
+        system_message = voice_config.system_message
         try:
             async with lock:
                 samples = np.asarray(samples).reshape(-1)
@@ -319,21 +356,15 @@ def build_app(
                 quiet_turn_audio.pop(session_id, None)
 
                 turn_task = asyncio.create_task(
-                    asyncio.to_thread(
-                        run_turn,
-                        samples,
-                        sample_rate,
-                        client,
-                        histories.get(session_id, system_message),
-                    )
+                    asyncio.to_thread(transcribe_turn, samples, sample_rate, client)
                 )
                 logger.info("realtime turn inference started")
                 async for frame in wait_with_heartbeat(turn_task):
                     yield frame
-                transcript, reply = await turn_task
-                logger.info("realtime turn inference completed")
+                transcript = await turn_task
                 audio_queue: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=1)
                 stop_stream = threading.Event()
+                reply_parts: list[str] = []
 
                 def send_stream_item(item: tuple[str, Any]) -> bool:
                     while not stop_stream.is_set():
@@ -344,15 +375,86 @@ def build_app(
                             continue
                     return False
 
+                def transcribe_reply_text() -> None:
+                    text_queue: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=8)
+
+                    def produce_text() -> None:
+                        try:
+                            messages = [
+                                *histories.get(session_id, system_message),
+                                {"role": "user", "content": transcript},
+                            ]
+                            for text in client.stream_complete(messages):
+                                if not isinstance(text, str) or not text:
+                                    continue
+                                while not stop_stream.is_set():
+                                    try:
+                                        text_queue.put(("text", text), timeout=0.1)
+                                        break
+                                    except queue.Full:
+                                        continue
+                        except Exception as error:
+                            while not stop_stream.is_set():
+                                try:
+                                    text_queue.put(("error", error), timeout=0.1)
+                                    break
+                                except queue.Full:
+                                    continue
+                        finally:
+                            while not stop_stream.is_set():
+                                try:
+                                    text_queue.put(("done", None), timeout=0.1)
+                                    break
+                                except queue.Full:
+                                    continue
+
+                    llm_thread = threading.Thread(target=produce_text, daemon=True)
+                    llm_thread.start()
+                    pending = ""
+                    try:
+                        while True:
+                            item_type, item = text_queue.get()
+                            if item_type == "error":
+                                raise TurnError("llm", "streaming completion failed") from item
+                            if item_type == "text":
+                                reply_parts.append(item)
+                                pending += item
+                                while match := re.search(r"[.!?](?:[ \t\n]|$)", pending):
+                                    segment = pending[: match.end()].strip()
+                                    pending = pending[match.end() :].lstrip()
+                                    if segment:
+                                        for chunk in client.stream_speak(
+                                            segment,
+                                            voice_name,
+                                            voice_config.conditioning,
+                                            voice_config.settings,
+                                        ):
+                                            if not send_stream_item(("chunk", chunk)):
+                                                return
+                            else:
+                                if pending.strip():
+                                    for chunk in client.stream_speak(
+                                        pending.strip(),
+                                        voice_name,
+                                        voice_config.conditioning,
+                                        voice_config.settings,
+                                    ):
+                                        if not send_stream_item(("chunk", chunk)):
+                                            return
+                                break
+                        if not "".join(reply_parts).strip():
+                            raise TurnError("llm", "completion returned an empty reply")
+                    finally:
+                        llm_thread.join(timeout=1)
+
                 def produce_audio() -> None:
                     try:
-                        for chunk in client.stream_speak(
-                            reply, voice_name, reference_audio
-                        ):
-                            if not send_stream_item(("chunk", chunk)):
-                                return
-                    except Exception as error:
+                        transcribe_reply_text()
+                    except TurnError as error:
                         send_stream_item(("error", error))
+                    except Exception:
+                        send_stream_item(("error", TurnError("tts", "speech synthesis failed")))
+                        logger.exception("realtime turn producer failed stage=tts")
                     finally:
                         send_stream_item(("done", None))
 
@@ -372,6 +474,8 @@ def build_app(
                     if item_type == "done":
                         break
                     if item_type == "error":
+                        if isinstance(chunk, TurnError):
+                            raise chunk
                         if isinstance(chunk, Exception):
                             raise chunk
                         raise RuntimeError("TTS stream failed")
@@ -394,8 +498,9 @@ def build_app(
                     yield SAMPLE_RATE, chunk_samples.reshape(1, -1)
                 await producer_task
                 if not audible:
-                    raise ValueError("TTS stream returned empty or silent audio")
+                    raise TurnError("tts", "speech synthesis returned empty or silent audio")
                 logger.info("realtime turn speech stream completed samples=%d", total_samples)
+                reply = "".join(reply_parts).strip()
                 histories.append(session_id, transcript, reply, system_message)
         except TurnError as error:
             logger.exception("realtime turn failed stage=%s reason=%s", error.stage, error)
@@ -473,11 +578,11 @@ def build_app(
                 detail="TURN credentials are unavailable",
             ) from error
         requested_voice = request.session.voice if request.session is not None else None
-        voice_name, _, _ = await asyncio.to_thread(resolve_voice, requested_voice)
-        token, expires_at = tokens.create(voice_name)
+        voice_config = await asyncio.to_thread(resolve_voice, requested_voice)
+        token, expires_at = tokens.create(voice_config.name)
         response.headers["Cache-Control"] = "no-store"
         session = request.session or RealtimeSession()
-        session = session.model_copy(update={"voice": voice_name})
+        session = session.model_copy(update={"voice": voice_config.name})
         return ClientSecretOutput(
             value=token,
             expires_at=expires_at,

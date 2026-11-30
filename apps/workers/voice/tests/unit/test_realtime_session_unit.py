@@ -1,5 +1,5 @@
 import asyncio
-import functools
+import base64
 import io
 import json
 import threading
@@ -45,7 +45,9 @@ class StubInferenceClient:
         self.fail_stage: str | None = None
         self.transcriptions = 0
         self.messages: list[list[dict[str, str]]] = []
-        self.speech_requests: list[tuple[str, str, bytes | None]] = []
+        self.speech_requests: list[
+            tuple[str, str, bytes | None, dict[str, float] | None]
+        ] = []
         self.stream_started = threading.Event()
         self.stream_finished = threading.Event()
         self.release_stream = threading.Event()
@@ -71,13 +73,20 @@ class StubInferenceClient:
             raise RuntimeError("stub completion failure")
         return "fixture reply"
 
+    def stream_complete(self, messages: list[dict[str, str]]):
+        self.messages.append(messages)
+        if self.fail_stage == "llm":
+            raise RuntimeError("stub completion failure")
+        yield "fixture reply"
+
     def speak(
         self,
         text: str,
         voice: str,
-        reference_audio: bytes | None = None,
+        conditioning: bytes | None = None,
+        settings: dict[str, float] | None = None,
     ) -> tuple[bytes, int]:
-        self.speech_requests.append((text, voice, reference_audio))
+        self.speech_requests.append((text, voice, conditioning, settings))
         if self.fail_stage == "tts":
             raise RuntimeError("stub speech failure")
         return make_wav(), SAMPLE_RATE
@@ -86,9 +95,10 @@ class StubInferenceClient:
         self,
         text: str,
         voice: str,
-        reference_audio: bytes | None = None,
+        conditioning: bytes | None = None,
+        settings: dict[str, float] | None = None,
     ):
-        self.speech_requests.append((text, voice, reference_audio))
+        self.speech_requests.append((text, voice, conditioning, settings))
         if self.fail_stage == "tts":
             raise RuntimeError("stub speech failure")
         self.stream_started.set()
@@ -158,6 +168,42 @@ def test_authentication_and_ephemeral_session(worker):
     assert rejected_call.status_code == 401
 
 
+def test_authenticated_calls_delegate_offer_to_fastrtc_stream(worker, monkeypatch):
+    client, app, _ = worker
+    secret_response = client.post(
+        "/v1/realtime/client_secrets",
+        headers={"Authorization": f"Bearer {AUTH_TOKEN}"},
+        json={"session": {}},
+    )
+    token = secret_response.json()["value"]
+    calls = []
+
+    async def offer(body):
+        calls.append(body)
+        return {"sdp": "v=0\\r\\n", "type": "answer"}
+
+    monkeypatch.setattr(app.state.stream, "offer", offer)
+    response = client.post(
+        "/v1/realtime/calls",
+        headers={"Authorization": f"Bearer {token}"},
+        data={"sdp": "offer-sdp"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/sdp")
+    assert response.text == "v=0\\r\\n"
+    assert len(calls) == 1 and calls[0].sdp == "offer-sdp"
+    assert {
+        (route.path, method)
+        for route in app.routes
+        for method in getattr(route, "methods", set())
+        if route.path.startswith("/v1/realtime/")
+    } == {
+        ("/v1/realtime/client_secrets", "POST"),
+        ("/v1/realtime/calls", "POST"),
+    }
+
+
 def test_secret_huggingface_token_authenticates_hub_and_turn(monkeypatch):
     token = "hf-sentinel"
     calls: dict[str, object] = {}
@@ -201,29 +247,22 @@ def test_client_secret_normalizes_default_voice(worker, requested_voice):
     assert response.json()["session"]["voice"] == "alloy"
 
 
-def test_reference_voice_is_resolved_from_manifest(worker, monkeypatch, tmp_path):
+def test_reference_voice_is_resolved_from_persona_assets(worker, monkeypatch, tmp_path):
     import shared.worker_voice as worker_voice
 
-    reference_audio = make_wav()
-    (tmp_path / "GUT.wav").write_bytes(reference_audio)
-    (tmp_path / "voices.json").write_text(
-        json.dumps(
-            [
-                {
-                    "path": "GUT.wav",
-                    "name": "GUT",
-                    "prompt": "Use the GUT persona.",
-                }
-            ]
-        ),
+    persona_dir = tmp_path / "orracle"
+    persona_dir.mkdir()
+    conditioning = b"fixture conditioning"
+    (persona_dir / "conditioning.pt").write_bytes(conditioning)
+    (persona_dir / "voice-prompt.md").write_text("Use the GUT persona.", encoding="utf-8")
+    (persona_dir / "manifest.json").write_text(
+        json.dumps({"settings": {"exaggeration": 0.3}, "score": 0.7}),
         encoding="utf-8",
     )
     monkeypatch.setattr(worker_voice, "REFERENCE_VOICES_DIR", tmp_path)
 
-    assert worker_voice.resolve_voice("GUT") == (
-        "GUT",
-        "Use the GUT persona.",
-        reference_audio,
+    assert worker_voice.resolve_voice("GUT") == worker_voice.ResolvedVoice(
+        "GUT", "Use the GUT persona.", conditioning, {"exaggeration": 0.3}
     )
 
 
@@ -231,36 +270,74 @@ def test_missing_reference_voice_falls_back_to_alloy(worker, monkeypatch, tmp_pa
     import shared.worker_voice as worker_voice
 
     monkeypatch.setattr(worker_voice, "REFERENCE_VOICES_DIR", tmp_path)
-    assert worker_voice.resolve_voice("GUT") == (
-        "alloy",
-        "You are a concise, helpful voice assistant.",
-        None,
+    assert worker_voice.resolve_voice("GUT") == worker_voice.ResolvedVoice(
+        "alloy", "You are a concise, helpful voice assistant."
     )
+
+
+def test_contract_voices_match_reference_assets():
+    from pathlib import Path
+
+    import shared.worker_voice as worker_voice
+
+    schema_path = (
+        Path(__file__).parents[5]
+        / "packages"
+        / "schemas"
+        / "workers"
+        / "voice.schema.json"
+    )
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    voices = schema["x-voice-catalog"]
+
+    assert voices[0]["id"] == worker_voice.DEFAULT_VOICE
+    for voice in voices:
+        if voice["id"] == worker_voice.DEFAULT_VOICE:
+            continue
+        persona_dir = worker_voice.REFERENCE_VOICES_DIR / voice["id"]
+        assert all(
+            (persona_dir / filename).is_file()
+            for filename in ("conditioning.pt", "manifest.json", "voice-prompt.md")
+        )
 
 
 def test_run_turn_forwards_selected_reference_to_tts(worker, monkeypatch, tmp_path):
     import shared.worker_voice as worker_voice
 
-    reference_audio = make_wav()
-    (tmp_path / "GUT.wav").write_bytes(reference_audio)
-    (tmp_path / "voices.json").write_text(
-        json.dumps([{"path": "GUT.wav", "name": "GUT", "prompt": "GUT persona"}]),
+    persona_dir = tmp_path / "orracle"
+    persona_dir.mkdir()
+    conditioning = b"fixture conditioning"
+    (persona_dir / "conditioning.pt").write_bytes(conditioning)
+    (persona_dir / "voice-prompt.md").write_text("GUT persona", encoding="utf-8")
+    (persona_dir / "manifest.json").write_text(
+        json.dumps({"settings": {"temperature": 0.7}, "score": None}),
         encoding="utf-8",
     )
     monkeypatch.setattr(worker_voice, "REFERENCE_VOICES_DIR", tmp_path)
-    voice, system_message, resolved_audio = worker_voice.resolve_voice("GUT")
+    voice_config = worker_voice.resolve_voice("GUT")
     _, _, inference = worker
 
     transcript, reply = worker_voice.run_turn(
         np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16),
         SAMPLE_RATE,
         inference,
-        [{"role": "system", "content": system_message}],
+        [{"role": "system", "content": voice_config.system_message}],
     )
-    list(inference.stream_speak(reply, voice, resolved_audio))
+    list(
+        inference.stream_speak(
+            reply,
+            voice_config.name,
+            voice_config.conditioning,
+            voice_config.settings,
+        )
+    )
 
     assert transcript == "fixture transcript"
-    assert inference.speech_requests[-1][1:] == ("GUT", reference_audio)
+    assert inference.speech_requests[-1][1:] == (
+        "GUT",
+        conditioning,
+        {"temperature": 0.7},
+    )
 
 
 def test_session_tokens_expire(monkeypatch):
@@ -333,7 +410,7 @@ def test_build_app_handler_audio_history_failure_and_cleanup(worker):
         "role": "user",
         "content": "fixture transcript",
     }
-    assert inference.speech_requests[-1][1:] == ("alloy", None)
+    assert inference.speech_requests[-1][1:] == ("alloy", None, {})
 
     process_turn(app, "session-b", samples, channel)
     second_session_history = inference.messages[-1]
@@ -375,6 +452,50 @@ def test_handler_emits_audio_before_tts_generation_finishes(worker):
             remaining = [chunk async for chunk in handler]
             assert len(remaining) == 1
         finally:
+            current_channel.reset(channel_token)
+            current_context.reset(context_token)
+
+    asyncio.run(run())
+
+
+def test_handler_starts_tts_before_llm_stream_finishes(worker, monkeypatch):
+    _, app, inference = worker
+    llm_started = threading.Event()
+    release_llm = threading.Event()
+    tts_started = threading.Event()
+
+    def stream_complete(messages):
+        llm_started.set()
+        yield "First sentence."
+        release_llm.wait(timeout=2)
+        yield " Second sentence."
+
+    def stream_speak(text, voice, conditioning=None, settings=None):
+        del conditioning, settings
+        tts_started.set()
+        yield np.array([5000, -5000], dtype=np.int16)
+
+    inference.stream_complete = stream_complete
+    inference.stream_speak = stream_speak
+    samples = np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16)
+
+    async def run():
+        context_token = current_context.set(Context(webrtc_id="llm-tts-stream-session"))
+        channel_token = current_channel.set(StubDataChannel())
+        handler = app.state.turn_handler((SAMPLE_RATE, samples))
+        first_frame = asyncio.create_task(anext(handler))
+        try:
+            await asyncio.wait_for(asyncio.to_thread(llm_started.wait), timeout=1)
+            assert await asyncio.wait_for(asyncio.to_thread(tts_started.wait), timeout=1)
+            assert not release_llm.is_set()
+            rate, audio = await asyncio.wait_for(first_frame, timeout=1)
+            assert rate == SAMPLE_RATE and audio.dtype == np.int16
+            release_llm.set()
+            chunks = [frame async for frame in handler]
+            assert chunks
+        finally:
+            release_llm.set()
+            await handler.aclose()
             current_channel.reset(channel_token)
             current_context.reset(context_token)
 
@@ -462,14 +583,12 @@ def test_handler_yields_heartbeat_while_inference_is_pending(worker, monkeypatch
     assert sample_rate == SAMPLE_RATE and silence.dtype == np.int16 and not silence.any()
 
 
-def test_player_worker_decode_does_not_retry_an_inflight_emit(monkeypatch):
+def test_player_worker_decode_does_not_retry_an_inflight_emit():
     active_calls = 0
     max_active_calls = 0
     call_lock = threading.Lock()
     quit_event = asyncio.Event()
     queue = asyncio.Queue()
-    original_wait_for = asyncio.wait_for
-
     def emit():
         nonlocal active_calls, max_active_calls
         with call_lock:
@@ -482,14 +601,12 @@ def test_player_worker_decode_does_not_retry_an_inflight_emit(monkeypatch):
             with call_lock:
                 active_calls -= 1
 
-    async def short_watchdog(awaitable, timeout=None):
-        return await original_wait_for(awaitable, timeout=0.01 if timeout == 60 else timeout)
-
     async def run():
-        monkeypatch.setattr(fastrtc_utils.asyncio, "wait_for", short_watchdog)
-        next_frame = functools.partial(
-            asyncio.get_running_loop().run_in_executor, None, emit
-        )
+        loop = asyncio.get_running_loop()
+
+        def next_frame():
+            return loop.run_in_executor(None, emit)
+
         decoder = asyncio.create_task(
             fastrtc_utils.player_worker_decode(
                 next_frame,
@@ -578,6 +695,35 @@ def test_inference_client_sends_history_to_llm():
     assert json.loads(requests[0].content)["messages"] == history
 
 
+def test_inference_client_streams_llm_content_events():
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=(
+                'data: {"choices":[{"delta":{"content":"first "}}]}\n\n'
+                'data: {"choices":[{"delta":{"content":"sentence."}}]}\n\n'
+                "data: [DONE]\n\n"
+            ),
+        )
+
+    endpoint = InferenceEndpoint("https://worker.example", "test-key")
+    client = InferenceClient(
+        endpoint, endpoint, endpoint, transport=httpx.MockTransport(respond)
+    )
+
+    assert list(client.stream_complete([{"role": "user", "content": "hello"}])) == [
+        "first ",
+        "sentence.",
+    ]
+    assert requests[0].url.path == "/v1/chat/completions"
+    assert requests[0].headers["authorization"] == "Bearer test-key"
+    assert json.loads(requests[0].content)["stream"] is True
+
+
 def test_inference_client_streams_with_tts_read_timeout():
     def respond(request: httpx.Request) -> httpx.Response:
         assert request.extensions["timeout"]["read"] == 120.0
@@ -623,3 +769,33 @@ def test_inference_client_streams_pcm_chunks():
     assert requests[0].url.path == "/v1/audio/speech/stream"
     assert requests[0].headers["authorization"] == "Bearer test-key"
     assert json.loads(requests[0].content)["input"] == "reply"
+
+
+def test_inference_client_sends_persona_conditioning_and_settings():
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            headers={"X-Sample-Rate": str(SAMPLE_RATE)},
+            content=np.array([100, -100], dtype="<i2").tobytes(),
+        )
+
+    endpoint = InferenceEndpoint("https://worker.example", "test-key")
+    client = InferenceClient(
+        endpoint,
+        endpoint,
+        endpoint,
+        transport=httpx.MockTransport(respond),
+    )
+    conditioning = b"conditioning bytes"
+    settings = {"exaggeration": 0.3, "temperature": 0.7}
+
+    list(client.stream_speak("reply", "GUT", conditioning, settings))
+
+    payload = json.loads(requests[0].content)
+    assert payload["conditioning_base64"] == base64.b64encode(conditioning).decode(
+        "ascii"
+    )
+    assert payload["settings"] == settings

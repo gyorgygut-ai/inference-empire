@@ -5,6 +5,42 @@
   "sourceRoot": "apps/workers/llm",
   "tags": ["type:app", "scope:gpu-worker", "model:llm"],
   "targets": {
+    "dev-local": {
+      "executor": "dotenvx:run-commands",
+      "continuous": true,
+      "cache": false,
+      "dependsOn": ["prebuild"],
+      "readyWhen": { "url": "http://127.0.0.1:18762/health" },
+      "options": {
+        "cwd": "{projectRoot}",
+        "env": {
+          "PYTHONPATH": ".",
+          "HF_HOME": "./hf-cache",
+          "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
+          "LLM_DEVICE": "mps",
+          "LLM_PROFILE_INFERENCE": "1"
+        },
+        "command": "uv run --locked --project ../../../ --group test uvicorn",
+        "args": "shared.worker_llm_chat_completions:build_app --factory --host 127.0.0.1 --port 18762"
+      }
+    },
+    "benchmark-local": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "dependsOn": [
+        { "target": "dev-local", "waitFor": "ready" }
+      ],
+      "options": {
+        "cwd": "{projectRoot}",
+        "env": {
+          "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:18762",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}"
+        },
+        "command": "uv run --locked --project . --group dev python",
+        "args": "tools/benchmark_local.py"
+      }
+    },
     "stub-beam": {
       "executor": "dotenvx:run-commands",
       "continuous": true,

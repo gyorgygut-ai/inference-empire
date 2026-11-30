@@ -103,7 +103,13 @@ def load_model() -> Any:
                 token=os.environ["SECRET_HUGGINGFACE_TOKEN"],
             )
         )
-        MODEL_STATE = WhisperModel(str(model_path), device="cuda", compute_type="float16")
+        device = os.environ.get("STT_DEVICE", "cuda")
+        compute_type = os.environ.get(
+            "STT_COMPUTE_TYPE", "float16" if device == "cuda" else "int8"
+        )
+        MODEL_STATE = WhisperModel(
+            str(model_path), device=device, compute_type=compute_type
+        )
         return MODEL_STATE
 
 

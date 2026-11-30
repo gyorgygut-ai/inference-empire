@@ -2,10 +2,20 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { once } from "node:events"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+vi.mock("server-only", () => ({}))
+
+import { config } from "../config"
+import { POST as createVoiceSession } from "../app/api/voice/session/route"
 import { createSessionResponse } from "../app/api/voice/session/createSessionResponse"
 import { postFastRtcOffer } from "../chat/realtime/fastRtcAdapter"
-import { api as voiceSchema } from "../dist/voice.schema"
+import {
+  availabilityTargetSchema,
+  voiceCatalog,
+  voiceIdSchema,
+  type AvailabilityTarget,
+} from "../dist/voice.schema"
+import { resolveAvailableForTarget } from "../chat/voices/resolveAvailableForTarget"
 
 type CapturedRequest = {
   method: string | undefined
@@ -92,7 +102,7 @@ describe("voice realtime worker HTTP contract", () => {
     expect(endpoint.requests[0]?.body).toContain(offer)
   })
 
-  it("forwards the selected voice persona to the worker", async () => {
+  it("forwards the selected voice to the worker", async () => {
     const workerResponse = JSON.parse(readFixture("session/worker-response.json"))
     workerResponse.rtc_configuration = readTurnConfiguration()
     const endpoint = await startEndpoint({ status: 200, type: "application/json", body: JSON.stringify(workerResponse) })
@@ -105,9 +115,44 @@ describe("voice realtime worker HTTP contract", () => {
     expect(JSON.parse(endpoint.requests[0]?.body ?? "{}")).toMatchObject({ session: { voice: "orracle" } })
   })
 
-  it("declares selectable personas in the generated contract", () => {
-    const personas = voiceSchema.shape.voice_personas.unwrap()
-    expect(personas.element.safeParse("orracle").success).toBe(true)
-    expect(personas.element.safeParse("unknown-persona").success).toBe(false)
+  it("generates the voice catalog and validates its IDs and targets", () => {
+    expect(voiceCatalog.every((voice) => voice.target === "deploy")).toBe(true)
+    expect(voiceCatalog[0]).toMatchObject({ id: "alloy", name: "Alloy" })
+    expect(voiceIdSchema.safeParse("orracle").success).toBe(true)
+    expect(voiceIdSchema.safeParse("unknown-voice").success).toBe(false)
+    expect(availabilityTargetSchema.safeParse("dev").success).toBe(true)
+    expect(availabilityTargetSchema.safeParse("test").success).toBe(false)
+  })
+
+  it("resolves target availability for any target-bearing entry", () => {
+    const entries = [
+      { id: "dev", name: "Development", target: "dev" },
+      { id: "deploy", name: "Deployment", target: "deploy" },
+      { id: "disabled", name: "Disabled" },
+    ] satisfies ReadonlyArray<{ id: string; name: string; target?: AvailabilityTarget }>
+
+    expect(resolveAvailableForTarget("dev", entries).map((entry) => entry.id)).toEqual([
+      "dev",
+      "deploy",
+    ])
+    expect(resolveAvailableForTarget("deploy", entries).map((entry) => entry.id)).toEqual([
+      "deploy",
+    ])
+  })
+
+  it("rejects session requests for voices outside the catalog", async () => {
+    const originalTarget = config.voiceChatTarget
+    config.voiceChatTarget = "dev"
+    try {
+      const response = await createVoiceSession(new Request("http://localhost/api/voice/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session: { voice: "unknown-voice" } }),
+      }))
+      expect(response.status).toBe(400)
+      expect(await response.json()).toEqual({ error: "Voice is not available for this target" })
+    } finally {
+      config.voiceChatTarget = originalTarget
+    }
   })
 })

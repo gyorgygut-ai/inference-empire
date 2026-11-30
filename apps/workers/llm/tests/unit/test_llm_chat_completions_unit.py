@@ -1,17 +1,70 @@
 import os
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from shared.worker_llm_chat_completions import build_app
+from shared.worker_llm_chat_completions import _model_loading_options, build_app
 from tests.stub_services import llm_generator_stub
 
 LLM_API_KEY = "llm-test-key"
 
 
+def fake_torch(*, cuda: bool, mps: bool):
+    return SimpleNamespace(
+        backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: mps)),
+        cuda=SimpleNamespace(is_available=lambda: cuda),
+        float16="float16",
+        float32="float32",
+    )
+
+
+def test_model_loading_options_select_mps_without_quantization(monkeypatch):
+    monkeypatch.setenv("LLM_DEVICE", "mps")
+    torch = fake_torch(cuda=False, mps=True)
+
+    options, device = _model_loading_options(
+        torch, lambda **_kwargs: pytest.fail("MPS must not use CUDA quantization")
+    )
+
+    assert device == "mps"
+    assert options == {"device_map": "mps", "torch_dtype": "float16"}
+
+
+def test_model_loading_options_fail_when_requested_mps_is_unavailable(monkeypatch):
+    monkeypatch.setenv("LLM_DEVICE", "mps")
+
+    with pytest.raises(RuntimeError, match="MPS is unavailable"):
+        _model_loading_options(fake_torch(cuda=False, mps=False), object)
+
+
+def test_model_loading_options_preserve_cuda_quantization(monkeypatch):
+    monkeypatch.delenv("LLM_DEVICE", raising=False)
+    torch = fake_torch(cuda=True, mps=True)
+    quantization = object()
+    calls = []
+
+    def bitsandbytes_config(**kwargs):
+        calls.append(kwargs)
+        return quantization
+
+    options, device = _model_loading_options(torch, bitsandbytes_config)
+
+    assert device == "cuda"
+    assert options == {
+        "device_map": "auto",
+        "torch_dtype": "float16",
+        "quantization_config": quantization,
+    }
+    assert calls == [{"load_in_4bit": True, "bnb_4bit_compute_dtype": "float16"}]
+
+
 @pytest.fixture
 def client():
     os.environ["LLM_CHAT_COMPLETIONS_API_KEY"] = LLM_API_KEY
-    app = build_app(generator=llm_generator_stub)
+    app = build_app(
+        generator=llm_generator_stub,
+        stream_generator=lambda _request: iter(["fixture ", "reply"]),
+    )
     return TestClient(app)
 
 
@@ -130,3 +183,25 @@ def test_llm_forwards_each_request_history_without_retaining_prior_messages():
         assert response.status_code == 200
 
     assert received_messages == histories
+
+
+def test_llm_stream_flag_returns_openai_compatible_content_events(client):
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": f"Bearer {LLM_API_KEY}"},
+        json={
+            "model": "qwen2_5_3b_instruct",
+            "messages": [{"role": "user", "content": "hi"}],
+            "stream": True,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = [
+        line.removeprefix("data: ")
+        for line in response.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert any('"content"' in event for event in events)
+    assert events[-1] == "[DONE]"

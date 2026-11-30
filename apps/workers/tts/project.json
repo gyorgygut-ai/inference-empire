@@ -30,9 +30,9 @@
         "env": {
           "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
-          "TTS_EXPECT_DEVICE": "mps"
+          "TTS_DEVICE": "auto"
         },
-        "command": "bash tools/dev-mps.sh"
+        "command": "bash tools/dev-local.sh"
       }
     },
     "test-local": {

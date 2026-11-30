@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ "$(uname -s)" != "Darwin" || "$(uname -m)" != "arm64" ]]; then
-  echo "worker-tts:dev-mps requires an Apple Silicon Mac" >&2
+  echo "worker-tts:dev-local currently requires an Apple Silicon Mac" >&2
   exit 1
 fi
 
@@ -36,7 +36,6 @@ uv pip install --python .venv/bin/python \
   uvicorn==0.52.4
 uv pip install --python .venv/bin/python --no-deps chatterbox-streaming==0.1.2
 
-.venv/bin/python -c 'import torch; assert torch.backends.mps.is_available(), "PyTorch MPS is unavailable"'
 export PYTHONPATH=.
 exec .venv/bin/python -m uvicorn shared.worker_tts_audio_speech:build_app \
   --factory --host 127.0.0.1 --port 18764

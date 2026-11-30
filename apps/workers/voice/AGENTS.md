@@ -24,6 +24,7 @@ Realtime voice worker. Client connects directly over WebRTC.
   - Voice generation: use `conditining.pt`, `voice-prompt.md`, `manifest.json`
   - Scoring: use `SpeechBrain`. one generic tool to score voice generations against reference
   - Similarity: a minimum similarity score of `0.5` is required, and proven by manifest
+  - Different settings per reference may be needed to achieve score. Adjust and score until sufficient
 - **Outcome**: Voice generations with proven high similarity
 
 **Authentication**:
@@ -85,7 +86,6 @@ Realtime voice worker. Client connects directly over WebRTC.
   - `alloy` uses default synthesis without a reference WAV.
   - A configured reference voice uses the matching WAV and its manifest prompt.
   - The worker remains functional when no reference voices are present.
-  - Canonical personas are declared in `packages/schemas/workers/voice.schema.json` (`voice_personas`) and must match `./references/{voice}` folders.
 - **Outcome**: Voice selection is explicit and reference audio is used only for configured voices.
 
 **Concurrency**:

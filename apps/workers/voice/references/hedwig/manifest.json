@@ -1,0 +1,81 @@
+{
+  "settings": {
+    "exaggeration": 0.5,
+    "cfg_weight": 0.5,
+    "temperature": 0.8
+  },
+  "score": 0.3582395712534587,
+  "score_history": [
+    {
+      "benchmark_version": 1,
+      "settings": {
+        "exaggeration": 0.5,
+        "cfg_weight": 0.5,
+        "temperature": 0.8
+      },
+      "sentence_scores": [
+        {
+          "text": "The game begins tonight, and every moment matters.",
+          "score": 0.3002888560295105
+        },
+        {
+          "text": "Please bring the blue folder to the meeting room before noon.",
+          "score": 0.27289050817489624
+        },
+        {
+          "text": "I’m glad you’re here; take your time, and tell me what you think.",
+          "score": 0.2802170515060425
+        }
+      ],
+      "mean_score": 0.2844654719034831
+    },
+    {
+      "benchmark_version": 2,
+      "generation_seed": 2026,
+      "settings": {
+        "exaggeration": 0.5,
+        "cfg_weight": 0.5,
+        "temperature": 0.8
+      },
+      "sentence_scores": [
+        {
+          "text": "The game begins tonight, and every moment matters.",
+          "score": 0.44609424471855164
+        },
+        {
+          "text": "Please bring the blue folder to the meeting room before noon.",
+          "score": 0.35177165269851685
+        },
+        {
+          "text": "I’m glad you’re here; take your time, and tell me what you think.",
+          "score": 0.37891054153442383
+        }
+      ],
+      "mean_score": 0.39225881298383075
+    },
+    {
+      "benchmark_version": 2,
+      "generation_seed": 2026,
+      "settings": {
+        "exaggeration": 0.3,
+        "cfg_weight": 0.5,
+        "temperature": 0.8
+      },
+      "sentence_scores": [
+        {
+          "text": "The game begins tonight, and every moment matters.",
+          "score": 0.4193772077560425
+        },
+        {
+          "text": "Please bring the blue folder to the meeting room before noon.",
+          "score": 0.29107940196990967
+        },
+        {
+          "text": "I’m glad you’re here; take your time, and tell me what you think.",
+          "score": 0.36426210403442383
+        }
+      ],
+      "mean_score": 0.3582395712534587
+    }
+  ]
+}

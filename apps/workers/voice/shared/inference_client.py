@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -125,11 +126,64 @@ class InferenceClient:
             raise RuntimeError("Chat Completions returned an empty reply")
         return content.strip()
 
+    def stream_complete(self, messages: list[dict[str, str]]) -> Iterator[str]:
+        url = self.llm.url.rstrip("/")
+        path = "/v1/chat/completions"
+        if not url.endswith(path):
+            url += path
+        try:
+            with httpx.Client(
+                timeout=LLM_TIMEOUT,
+                transport=self.transport,
+                headers={"Authorization": f"Bearer {self.llm.api_key}"},
+            ) as client:
+                with client.stream(
+                    "POST",
+                    url,
+                    json={"model": "configured", "messages": messages, "stream": True},
+                ) as response:
+                    response.raise_for_status()
+                    for line in response.iter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            return
+                        try:
+                            event = json.loads(data)
+                        except ValueError as error:
+                            raise RuntimeError(
+                                "Chat Completions returned an invalid stream event"
+                            ) from error
+                        if "error" in event:
+                            raise RuntimeError("Chat Completions streaming failed")
+                        try:
+                            content = event["choices"][0]["delta"].get("content", "")
+                        except (KeyError, IndexError, TypeError, AttributeError) as error:
+                            raise RuntimeError(
+                                "Chat Completions returned an invalid stream event"
+                            ) from error
+                        if content:
+                            if not isinstance(content, str):
+                                raise RuntimeError(
+                                    "Chat Completions returned non-text stream content"
+                                )
+                            yield content
+        except httpx.TimeoutException as error:
+            raise RuntimeError("Inference endpoint timed out") from error
+        except httpx.HTTPStatusError as error:
+            raise RuntimeError(
+                f"Inference endpoint returned HTTP {error.response.status_code}"
+            ) from error
+        except httpx.RequestError as error:
+            raise RuntimeError("Inference endpoint request failed") from error
+
     def stream_speak(
         self,
         text: str,
         voice: str,
-        reference_audio: bytes | None = None,
+        conditioning: bytes | None = None,
+        settings: dict[str, float] | None = None,
     ) -> Iterator[np.ndarray]:
         request = {
             "model": "configured",
@@ -137,10 +191,11 @@ class InferenceClient:
             "response_format": "wav",
             "voice": voice,
         }
-        if reference_audio is not None:
-            request["reference_audio_base64"] = base64.b64encode(
-                reference_audio
-            ).decode("ascii")
+        if conditioning is not None:
+            request["conditioning_base64"] = base64.b64encode(conditioning).decode(
+                "ascii"
+            )
+            request["settings"] = settings or {}
         url = self.tts.url.rstrip("/")
         path = "/v1/audio/speech/stream"
         if not url.endswith(path):

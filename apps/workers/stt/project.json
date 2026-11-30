@@ -9,6 +9,26 @@
     "model:stt"
   ],
   "targets": {
+    "dev-local": {
+      "executor": "dotenvx:run-commands",
+      "continuous": true,
+      "cache": false,
+      "dependsOn": ["prebuild"],
+      "readyWhen": { "url": "http://127.0.0.1:18761/health" },
+      "options": {
+        "cwd": "{projectRoot}",
+        "env": {
+          "PYTHONPATH": ".",
+          "HF_HOME": "./hf-cache",
+          "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}",
+          "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
+          "STT_DEVICE": "cpu",
+          "STT_COMPUTE_TYPE": "int8"
+        },
+        "command": "uv run --locked uvicorn",
+        "args": "shared.worker_stt_audio_transcriptions:build_app --factory --host 127.0.0.1 --port 18761"
+      }
+    },
     "stub-beam": {
       "executor": "dotenvx:run-commands",
       "continuous": true,

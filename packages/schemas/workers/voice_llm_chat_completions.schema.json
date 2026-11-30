@@ -64,6 +64,11 @@
           "maximum": 4096,
           "title": "Max Tokens",
           "type": "integer"
+        },
+        "stream": {
+          "default": false,
+          "title": "Stream",
+          "type": "boolean"
         }
       },
       "required": [

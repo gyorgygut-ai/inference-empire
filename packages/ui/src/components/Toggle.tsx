@@ -1,15 +1,15 @@
 import React, { type ReactNode } from "react"
 
 export type ToggleOption = {
-  value: string
-  label: ReactNode
+  id: string
+  name: ReactNode
 }
 
 type ToggleProps<TOptions extends readonly ToggleOption[]> = {
   label: string
   options: TOptions
-  value: TOptions[number]["value"]
-  onValueChange: (value: TOptions[number]["value"]) => void
+  value: TOptions[number]["id"]
+  onValueChange: (value: TOptions[number]["id"]) => void
 }
 
 export const Toggle = <const TOptions extends readonly ToggleOption[],>({
@@ -25,13 +25,13 @@ export const Toggle = <const TOptions extends readonly ToggleOption[],>({
   >
     {options.map((option) => (
       <button
-        aria-pressed={option.value === value}
-        className={`rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${option.value === value ? "bg-background text-foreground shadow" : "text-foreground hover:bg-background/60"}`}
-        key={option.value}
-        onClick={() => onValueChange(option.value)}
+        aria-pressed={option.id === value}
+        className={`rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${option.id === value ? "bg-background text-foreground shadow" : "text-foreground hover:bg-background/60"}`}
+        key={option.id}
+        onClick={() => onValueChange(option.id)}
         type="button"
       >
-        {option.label}
+        {option.name}
       </button>
     ))}
   </div>
