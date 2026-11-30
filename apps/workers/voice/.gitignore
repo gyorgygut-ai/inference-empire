@@ -1,2 +1,6 @@
 /dist/
-references
+/references/*
+!/references/*/
+/references/*/reference.wav
+/references/*/transcript.md
+!references/*/manifest.json
