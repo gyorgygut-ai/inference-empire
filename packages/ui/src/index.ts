@@ -1,5 +1,12 @@
 export * from './chat'
 
+export * from './components/Card'
+export * from './components/SectionHeading'
+export * from './components/ChoiceSelectors/types'
+export * from './components/ChoiceSelectors/ArrowChoiceRail'
+export * from './components/ChoiceSelectors/SwipeChoiceRail'
+export * from './components/ChoiceSelectors/ChoicePopover'
+export * from './components/ChoiceSelectors/AdjacentChoicePicker'
 export * from './components/Toggle'
 export * from './components/BottomDrawer'
 export * from './components/Draggable'

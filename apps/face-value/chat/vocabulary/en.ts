@@ -8,6 +8,8 @@ export const vocabulary = {
     uploadReference: "Upload your photo.",
     uploadCta: "Click || drop",
     outcomesAria: "Outcomes",
+    proceedWithOutcome: "Proceed with this outcome",
+    proceedWithImage: "Proceed with this image",
     goAgain: "Go again",
 
     working: "Working on it...",

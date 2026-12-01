@@ -6,7 +6,7 @@ Realtime voice worker. Client connects directly over WebRTC.
 
 ## SPECS
 
-**Voice Cloning**:
+**Reference Voices**:
 
 - **Problem**: I want to use reference voices for voice generation
 - **Structure**: 
@@ -26,6 +26,18 @@ Realtime voice worker. Client connects directly over WebRTC.
   - Similarity: a minimum similarity score of `0.5` is required, and proven by manifest
   - Different settings per reference may be needed to achieve score. Adjust and score until sufficient
 - **Outcome**: Voice generations with proven high similarity
+
+**Iterative Voice Cloning**:
+
+- **Problem**: I want to achieve as high voice similarity as possible.
+- **Approach**:
+  - Keep the reference audio, conditioning, model, scoring setup, and one fixed multi-sentence benchmark text unchanged across comparisons.
+  - Record a baseline score and all synthesis settings; use the same generation seed for every round.
+  - Tune `cfg_weight` and `exaggeration` with small, documented trials; account for their interaction when comparing settings.
+  - Keep `temperature` fixed during those trials; change it only in a separate experiment if needed.
+  - Save every round’s settings and score, including low scores; select the best measured settings.
+  - Rerun the best settings to confirm the improvement before updating the manifest’s best settings.
+  - Set a reasonable iteration cap before tuning; stop at the cap and report the best result, even if it did not improve.
 
 **Authentication**:
 

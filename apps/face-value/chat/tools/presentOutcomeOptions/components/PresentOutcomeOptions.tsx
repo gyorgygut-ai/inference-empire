@@ -1,14 +1,14 @@
 "use client";
 import React from "react";
+import { AdjacentChoicePicker } from "@inference/ui/components/ChoiceSelectors/AdjacentChoicePicker";
 import { useChatContext } from "@/chat/contexts";
 import { selectOutcome } from "../../../thread";
 import { vocabulary } from "@/chat/vocabulary/en";
-import { findLastToolCall } from "../../../findLastToolCall";
+import { isGenerationLocked } from "../../../findLastToolCall";
 
+import type { FormEvent } from "react";
 import type { ToolProps } from "@tanstack/ai-react/ui";
 import type { ChatOptions } from "../../../options";
-import { isGenerationLocked } from "../../../findLastToolCall";
-import { OutcomeOptionButton } from "./OutcomeOptionButton";
 
 type PresentOutcomeOptionsProps = ToolProps<
   ChatOptions,
@@ -24,46 +24,45 @@ export const PresentOutcomeOptions = ({
   const outcomes = [...(part.input?.outcomes ?? [])].sort(
     (a, b) => a.order - b.order,
   );
-  const latestSelection = findLastToolCall(messages, "presentOutcomeOptions");
-  const selectedOutcomeId =
-    latestSelection?.type === "tool-call" &&
-    latestSelection.name === "presentOutcomeOptions"
-      ? latestSelection.output?.outcomeId ?? null
-      : null;
   const locked = isGenerationLocked(messages);
-  const handleSelect = (outcome: (typeof outcomes)[number]) => {
-    if (!locked) {
+  const options = outcomes.map(({ id, title }) => ({ id, label: title }));
+
+  if (!inDrawer || outcomes.length === 0) {
+    return null;
+  }
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const outcomeId = new FormData(event.currentTarget).get("outcomeId");
+    if (typeof outcomeId !== "string") return;
+
+    const outcome = outcomes.find(({ id }) => id === outcomeId);
+    if (!locked && outcome) {
       void selectOutcome(chat, part, outcome);
     }
   };
 
-  if (!inDrawer) {
-    return null;
-  }
-
   return (
-    <div
-      aria-labelledby="selectOutcome"
+    <form
+      className="group flex flex-col items-center gap-3"
+      onSubmit={handleSubmit}
     >
-      <div
-        role="listbox"
-        aria-label={vocabulary.messages.outcomesAria}
-        aria-labelledby="selectOutcome"
-        className="grid grid-cols-2 gap-2"
+      <AdjacentChoicePicker
+        disabled={locked}
+        defaultValue={outcomes[0]?.id}
+        label={vocabulary.messages.outcomesAria}
+        name="outcomeId"
+        options={options}
+        required
+      />
+      <button
+        className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-6 py-3 font-semibold text-primary-foreground transition-opacity group-invalid:cursor-not-allowed group-invalid:opacity-50 disabled:cursor-not-allowed disabled:opacity-50"
+        disabled={locked}
+        type="submit"
       >
-        <span id="selectOutcome" className="sr-only">
-          {vocabulary.messages.selectOutcome}
-        </span>
-        {outcomes.map((outcome) => (
-          <OutcomeOptionButton
-            key={outcome.id}
-            outcome={outcome}
-            selected={selectedOutcomeId === outcome.id}
-            disabled={locked}
-            onSelect={() => handleSelect(outcome)}
-          />
-        ))}
-      </div>
-    </div>
+        {vocabulary.messages.proceedWithOutcome}
+      </button>
+    </form>
   );
 };

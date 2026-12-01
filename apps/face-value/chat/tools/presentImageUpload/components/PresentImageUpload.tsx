@@ -1,10 +1,10 @@
 "use client"
-import React from "react"
 import clsx from "clsx"
 import { useChatContext } from "@/chat/contexts"
 import { vocabulary } from "@/chat/vocabulary/en"
 import { uploadReference } from "../../../thread"
 import { isGenerationLocked } from "../../../findLastToolCall"
+import type { FormEvent } from "react"
 import type { ToolProps } from "@tanstack/ai-react/ui"
 import type { ChatOptions } from "../../../options"
 
@@ -17,25 +17,17 @@ export const PresentImageUpload = ({
   part,
 }: PresentImageUploadProps) => {
   const chat = useChatContext()
-  const inputRef = React.useRef<HTMLInputElement>(null)
   const outcomeId = part.input?.outcomeId
   const locked = isGenerationLocked(chat.messages)
   const disabled = !outcomeId || locked
   const preview = part.output
 
-  const handleOpen = () => {
-    if (!disabled) {
-      inputRef.current?.click()
-    }
-  }
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
 
-  const handleChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!disabled && file) {
+    const file = new FormData(event.currentTarget).get("reference")
+    if (!disabled && file instanceof File && file.size > 0) {
       await uploadReference(chat, part, file)
-    }
-    if (inputRef.current) {
-      inputRef.current.value = ""
     }
   }
 
@@ -44,31 +36,25 @@ export const PresentImageUpload = ({
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="bg-surface italic rounded-xl p-4" aria-labelledby="uploadReference">
-        <span id="uploadReference" className="sr-only">{vocabulary.messages.uploadReference}</span>
+    <form className="group flex flex-col gap-3" onSubmit={handleSubmit}>
+      <label
+        className={clsx(
+          "flex flex-col gap-3 rounded-xl border-2 border-dashed bg-surface p-4 italic transition-colors",
+          disabled ? "cursor-not-allowed opacity-50" : "hover:bg-primary/5",
+        )}
+      >
+        <span className="flex items-center justify-center gap-2 text-sm text-secondary-foreground">
+          📎 {vocabulary.messages.uploadCta}
+        </span>
         <input
-          ref={inputRef}
-          type="file"
           accept="image/*"
-          hidden
+          className="block w-full not-italic file:mr-3 file:rounded-full file:border-0 file:bg-primary file:px-4 file:py-2 file:font-semibold file:text-primary-foreground"
           disabled={disabled}
-          onChange={handleChange}
+          name="reference"
+          required
+          type="file"
         />
-        <button
-          type="button"
-          onClick={handleOpen}
-          disabled={disabled}
-          className={clsx(
-            "w-full px-4 py-3 border-2 border-dashed rounded-xl transition-colors",
-            disabled ? "cursor-not-allowed" : "hover:bg-primary/5",
-          )}
-        >
-          <span className="flex items-center justify-center gap-2 text-sm text-secondary-foreground">
-            📎 {vocabulary.messages.uploadCta}
-          </span>
-        </button>
-      </div>
+      </label>
       {preview ? (
         <img
           className="max-w-24 self-end rounded-xl"
@@ -76,6 +62,13 @@ export const PresentImageUpload = ({
           src={`data:${preview.mimeType};base64,${preview.base64}`}
         />
       ) : null}
-    </div>
+      <button
+        className="inline-flex min-h-11 items-center justify-center self-center rounded-full bg-primary px-6 py-3 font-semibold text-primary-foreground transition-opacity group-invalid:cursor-not-allowed group-invalid:opacity-50 disabled:cursor-not-allowed disabled:opacity-50"
+        disabled={disabled}
+        type="submit"
+      >
+        {vocabulary.messages.proceedWithImage}
+      </button>
+    </form>
   )
 }
