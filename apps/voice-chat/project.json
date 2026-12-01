@@ -55,7 +55,7 @@
         "predev",
         {
           "projects": ["worker-voice"],
-          "target": "dev-beam",
+          "target": "dev-local",
           "waitFor": "ready"
         }
       ],
