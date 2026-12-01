@@ -1,7 +1,9 @@
 import base64
 import io
 import os
+import threading
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import numpy as np
@@ -202,6 +204,145 @@ def test_tts_stream_endpoint_yields_pcm_chunks_and_sample_rate():
     )
 
 
+def test_tts_stream_rejects_invalid_conditioning_before_response(monkeypatch):
+    import shared.worker_tts_audio_speech as worker_tts
+
+    def fail_conditioning(_conditioning, _device):
+        raise ValueError("Voice conditioning is invalid")
+
+    class FakeModel:
+        conds = None
+        device = "cpu"
+
+    monkeypatch.setattr(worker_tts, "load_model", lambda: FakeModel())
+    monkeypatch.setattr(worker_tts, "load_conditionals", fail_conditioning)
+    app = build_app(
+        generator=tts_generator_stub,
+        api_key=TTS_API_KEY,
+    )
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/audio/speech/stream",
+            headers={"Authorization": f"Bearer {TTS_API_KEY}"},
+            json={
+                "model": "resembleai_chatterbox_tts",
+                "input": "hello",
+                "voice": "GUT",
+                "conditioning_base64": base64.b64encode(b"invalid").decode("ascii"),
+            },
+        )
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Voice conditioning is invalid"}
+
+
+def test_tts_stream_primes_audio_before_sending_success_headers():
+    def failed_stream(_request):
+        raise ValueError("model failed before first audio")
+        yield b"unreachable"
+
+    app = build_app(
+        generator=tts_generator_stub,
+        streaming_generator=failed_stream,
+        api_key=TTS_API_KEY,
+    )
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/audio/speech/stream",
+            headers={"Authorization": f"Bearer {TTS_API_KEY}"},
+            json={"model": "resembleai_chatterbox_tts", "input": "hello"},
+        )
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "model failed before first audio"}
+
+
+def test_tts_stream_logs_failures_after_response_starts(caplog):
+    def failed_stream(_request):
+        yield b"first audio chunk"
+        raise RuntimeError("later model failure")
+
+    app = build_app(
+        generator=tts_generator_stub,
+        streaming_generator=failed_stream,
+        api_key=TTS_API_KEY,
+    )
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post(
+            "/v1/audio/speech/stream",
+            headers={"Authorization": f"Bearer {TTS_API_KEY}"},
+            json={"model": "resembleai_chatterbox_tts", "input": "hello"},
+        )
+
+    assert response.status_code == 200
+    assert "Audio Speech stream failed after response started" in caplog.text
+    assert "later model failure" in caplog.text
+
+
+def test_tts_health_remains_responsive_while_first_audio_is_generated():
+    generation_started = threading.Event()
+    allow_generation = threading.Event()
+
+    def slow_stream(_request):
+        generation_started.set()
+        assert allow_generation.wait(timeout=2)
+        yield b"audio"
+
+    app = build_app(
+        generator=tts_generator_stub,
+        streaming_generator=slow_stream,
+        api_key=TTS_API_KEY,
+    )
+    with TestClient(app) as client, ThreadPoolExecutor(max_workers=1) as pool:
+        request = pool.submit(
+            client.post,
+            "/v1/audio/speech/stream",
+            headers={"Authorization": f"Bearer {TTS_API_KEY}"},
+            json={"model": "resembleai_chatterbox_tts", "input": "hello"},
+        )
+        try:
+            assert generation_started.wait(timeout=2)
+            health = client.get("/health")
+            assert health.status_code == 200
+        finally:
+            allow_generation.set()
+        assert request.result(timeout=3).status_code == 200
+
+
+def test_tts_mps_stream_advances_chunks_on_one_thread(monkeypatch):
+    monkeypatch.setenv("TTS_EXPECT_DEVICE", "mps")
+    thread_ids = []
+
+    def streaming_generator(_request):
+        thread_ids.append(threading.get_ident())
+        yield np.array([100], dtype=np.int16).tobytes()
+        thread_ids.append(threading.get_ident())
+        yield np.array([200], dtype=np.int16).tobytes()
+
+    app = build_app(
+        generator=tts_generator_stub,
+        streaming_generator=streaming_generator,
+        api_key=TTS_API_KEY,
+    )
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/audio/speech/stream",
+            headers={"Authorization": f"Bearer {TTS_API_KEY}"},
+            json={
+                "model": "resembleai_chatterbox_tts",
+                "input": "hello world",
+                "response_format": "wav",
+            },
+        )
+
+    assert response.status_code == 200
+    assert len(thread_ids) == 2
+    assert len(set(thread_ids)) == 1
+    np.testing.assert_array_equal(
+        np.frombuffer(response.content, dtype=np.int16), np.array([100, 200])
+    )
+
+
 def test_stream_synthesize_yields_each_model_chunk_as_pcm16():
     class AudioChunk:
         def __init__(self, samples):
@@ -225,7 +366,7 @@ def test_stream_synthesize_yields_each_model_chunk_as_pcm16():
 
         def generate_stream(self, text, **kwargs):
             assert text == "hello streaming"
-            assert kwargs == {}
+            assert kwargs == {"chunk_size": 4}
             yield AudioChunk(np.array([[0.25, -0.25]], dtype=np.float32)), None
             yield AudioChunk(np.array([[0.5]], dtype=np.float32)), None
 
@@ -243,6 +384,116 @@ def test_stream_synthesize_yields_each_model_chunk_as_pcm16():
     np.testing.assert_array_equal(
         np.frombuffer(chunks[1], dtype=np.int16), np.array([16383], dtype=np.int16)
     )
+
+
+def test_stream_synthesize_loads_conditioning_once(monkeypatch):
+    import shared.worker_tts_audio_speech as worker_tts
+
+    conditioned = object()
+    calls = []
+
+    class AudioChunk:
+        def squeeze(self):
+            return self
+
+        def detach(self):
+            return self
+
+        def cpu(self):
+            return self
+
+        def __array__(self, dtype=None):
+            return np.asarray([0.25, 0.5], dtype=dtype)
+
+    class Model:
+        conds = "default"
+        device = "cpu"
+        sr = 24_000
+
+        def generate_stream(self, _text, **_kwargs):
+            assert self.conds is conditioned
+            yield AudioChunk(), None
+
+    monkeypatch.setattr(
+        worker_tts,
+        "load_conditionals",
+        lambda _encoded, _device: calls.append("loaded") or conditioned,
+    )
+    request = Input(
+        model="resembleai_chatterbox_tts",
+        input="conditioned stream",
+        voice="GUT",
+        conditioning_base64=base64.b64encode(b"conditioning").decode("ascii"),
+    )
+    assert len(list(stream_synthesize(request, model=Model()))) == 1
+    assert calls == ["loaded"]
+
+
+def test_stream_synthesize_applies_speed_to_pcm_duration():
+    class AudioChunk:
+        def squeeze(self):
+            return self
+
+        def detach(self):
+            return self
+
+        def cpu(self):
+            return self
+
+        def __array__(self, dtype=None):
+            return np.asarray([0.1, 0.2, 0.3, 0.4], dtype=dtype)
+
+    class Model:
+        sr = 24_000
+        conds = None
+
+        def generate_stream(self, _text, **_kwargs):
+            yield AudioChunk(), None
+
+    chunks = list(
+        stream_synthesize(
+            Input(model="resembleai_chatterbox_tts", input="faster", speed=2),
+            model=Model(),
+        )
+    )
+    assert len(chunks) == 1
+    assert len(chunks[0]) // 2 == 2
+
+
+def test_stream_synthesize_releases_model_lock_while_waiting_for_client():
+    import shared.worker_tts_audio_speech as worker_tts
+
+    class AudioChunk:
+        def squeeze(self):
+            return self
+
+        def detach(self):
+            return self
+
+        def cpu(self):
+            return self
+
+        def __array__(self, dtype=None):
+            return np.asarray([0.25], dtype=dtype)
+
+    class Model:
+        sr = 24_000
+        conds = None
+
+        def generate_stream(self, _text, **_kwargs):
+            yield AudioChunk(), None
+            yield AudioChunk(), None
+
+    chunks = stream_synthesize(
+        Input(model="resembleai_chatterbox_tts", input="lock scope"),
+        model=Model(),
+    )
+    try:
+        assert next(chunks)
+        assert worker_tts.MODEL_LOCK.acquire(blocking=False)
+        worker_tts.MODEL_LOCK.release()
+    finally:
+        chunks.close()
 
 
 def test_tts_valid_text_wav_response_non_silent(client):
@@ -322,9 +573,11 @@ def test_synthesize_loads_conditioning_and_applies_persona_settings(monkeypatch)
     monkeypatch.setattr(
         worker_tts.importlib,
         "import_module",
-        lambda name: SimpleNamespace(Conditionals=Conditionals)
-        if name == "chatterbox.tts"
-        else original_import(name),
+        lambda name: (
+            SimpleNamespace(Conditionals=Conditionals)
+            if name == "chatterbox.tts"
+            else original_import(name)
+        ),
     )
 
     class FakeGenerated:
@@ -364,6 +617,23 @@ def test_synthesize_loads_conditioning_and_applies_persona_settings(monkeypatch)
     assert response.format == "wav"
     assert response.sample_rate == 24_000
     assert model.conds == "default conditionals"
+
+
+def test_load_conditionals_logs_original_loader_error(monkeypatch, caplog):
+    import shared.worker_tts_audio_speech as worker_tts
+
+    def fail_import(_name):
+        raise ImportError("incompatible dependency version")
+
+    monkeypatch.setattr(worker_tts.importlib, "import_module", fail_import)
+    conditioning = base64.b64encode(b"conditioning bytes").decode("ascii")
+
+    with pytest.raises(ValueError, match="Voice conditioning is invalid"):
+        worker_tts.load_conditionals(conditioning, "cpu")
+
+    assert "Unable to load reference voice conditioning" in caplog.text
+    assert "incompatible dependency version" in caplog.text
+    assert "conditioning bytes" not in caplog.text
 
 
 def test_synthesize_null_voice_uses_alloy_without_reference():
