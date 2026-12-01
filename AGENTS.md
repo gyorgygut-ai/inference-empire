@@ -100,7 +100,7 @@
 
 **Task**: `voice-chat:dev`
 
-- ping `get-beam-url.ts(worker-voice)` suceeds
+- ping `http://127.0.0.1:${DEV_VOICE_WORKER_PORT}` suceeds
 - ping `http://127.0.0.1:${DEV_VOICE_CHAT_PORT}` suceeds
 
 **Task**: `voice-chat:deploy`

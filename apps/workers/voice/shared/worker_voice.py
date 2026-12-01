@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import numpy as np
 from dist.contract_voice import ClientSecretInput, ClientSecretOutput, RealtimeSession
 from fastapi import FastAPI, HTTPException, Request, Response
+from starlette.middleware.cors import CORSMiddleware
 
 from shared.inference_client import InferenceClient
 
@@ -569,6 +570,12 @@ def build_app(
         server_rtc_configuration=server_turn_configuration,
     )
     app = FastAPI(title="worker-voice")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
     app.state.stream = stream
     app.state.turn_handler = on_turn
     app.state.histories = histories
@@ -577,7 +584,11 @@ def build_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.post("/v1/realtime/client_secrets", response_model=ClientSecretOutput)
+    @app.post(
+        "/v1/realtime/client_secrets",
+        response_model=ClientSecretOutput,
+        response_model_exclude_none=True,
+    )
     async def create_client_secret(
         request: ClientSecretInput, http_request: Request, response: Response
     ) -> ClientSecretOutput:

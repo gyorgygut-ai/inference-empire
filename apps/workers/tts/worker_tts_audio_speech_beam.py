@@ -13,6 +13,7 @@ image = (
             "resampy==0.4.3",
             "diffusers==0.29.0",
             "conformer==0.3.2",
+            "chatterbox-streaming==0.1.2",
             "safetensors==0.5.3",
             "pykakasi==2.3.0",
             "s3tokenizer==0.3.0",
@@ -28,7 +29,6 @@ image = (
             "omegaconf==2.3.0",
         ]
     )
-    .add_commands(["pip install --no-deps chatterbox-streaming==0.1.2"])
     .with_envs(
         {
             "HF_HOME": "./hf-cache",

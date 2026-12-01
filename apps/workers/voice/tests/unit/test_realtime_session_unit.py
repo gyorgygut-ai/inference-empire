@@ -123,7 +123,14 @@ async def stub_turn_credentials() -> dict[str, object]:
                 "urls": ["turn:stub.example.com:3478"],
                 "username": "stub-user",
                 "credential": "stub-credential",
-            }
+                "credentialType": None,
+            },
+            {
+                "urls": ["stun:stub.example.com:3478"],
+                "username": None,
+                "credential": None,
+                "credentialType": None,
+            },
         ]
     }
 
@@ -160,12 +167,33 @@ def test_authentication_and_ephemeral_session(worker):
     assert result["expires_at"] - int(time.time()) in (59, 60)
     assert result["session"]["voice"] == "alloy"
     assert result["rtc_configuration"]["iceServers"][0]["urls"][0].startswith("turn:")
+    assert "credentialType" not in result["rtc_configuration"]["iceServers"][0]
+    assert result["rtc_configuration"]["iceServers"][1] == {
+        "urls": ["stun:stub.example.com:3478"]
+    }
     rejected_call = client.post(
         "/v1/realtime/calls",
         headers={"Authorization": "Bearer invalid"},
         data={"sdp": "invalid"},
     )
     assert rejected_call.status_code == 401
+
+
+def test_browser_offer_preflight_allows_authenticated_cross_origin_post(worker):
+    client, _, _ = worker
+    response = client.options(
+        "/v1/realtime/calls",
+        headers={
+            "Origin": "http://localhost:3051",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "*"
+    assert "POST" in response.headers["access-control-allow-methods"]
+    assert "authorization" in response.headers["access-control-allow-headers"].lower()
 
 
 def test_authenticated_calls_delegate_offer_to_fastrtc_stream(worker, monkeypatch):

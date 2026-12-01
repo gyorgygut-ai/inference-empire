@@ -4,8 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "fastapi==0.141.1",
-    "huggingface-hub==1.33.0",
-    "numpy==2.4.3",
+    "huggingface-hub[hf-transfer]==0.36.0",
+    "numpy==1.26.4",
     "soundfile==0.14.0",
 ]
 
@@ -14,8 +14,27 @@ dev = [
     "httpx==0.28.1",
     "pytest==9.1.1",
     "ruff==0.15.2",
-    "torch==2.6.0",
     "ty==0.0.1a30",
+]
+dev-local = [
+    "chatterbox-streaming==0.1.2",
+    "conformer==0.3.2",
+    "diffusers==0.29.0",
+    "hf-xet==1.6.0",
+    "librosa==0.10.0",
+    "omegaconf==2.3.0",
+    "pykakasi==2.3.0",
+    "pyloudnorm==0.2.0",
+    "resampy==0.4.3",
+    "resemble-perth==1.0.1",
+    "s3tokenizer==0.3.0",
+    "safetensors==0.5.3",
+    "setuptools==80.9.0",
+    "spacy-pkuseg==1.0.1",
+    "torch==2.6.0",
+    "torchaudio==2.6.0",
+    "transformers==4.46.3",
+    "uvicorn==0.52.4",
 ]
 
 [tool.uv]

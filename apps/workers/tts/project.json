@@ -43,10 +43,10 @@
         "env": {
           "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
-          "TTS_DEVICE": "auto",
-          "TTS_EXPECT_DEVICE": "mps"
+          "TTS_DEVICE": "auto"
         },
-        "command": "bash tools/dev-local.sh"
+        "command": "uv run --locked --project . --group dev-local uvicorn",
+        "args": "shared.worker_tts_audio_speech:build_app --factory --host 127.0.0.1 --port \"$DEV_TTS_WORKER_PORT\""
       }
     },
     "test-local": {
@@ -59,7 +59,7 @@
           "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_WORKER_PORT}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}"
         },
-        "command": "apps/workers/tts/.venv/bin/python",
+        "command": "uv run --locked --project apps/workers/tts --group dev-local python",
         "args": "apps/workers/tts/tests/e2e/test_mps.py"
       }
     },
