@@ -130,18 +130,6 @@ Realtime voice worker. Client connects directly over WebRTC.
   - Prove silent input produces an error event and leaves the session usable.
 - **Outcome**: Clients can retry failed turns; the stream remains usable and logs identify the failing stage.
 
-## Performance Budget
-
-Latency targets are p50, measured from the user finishing their turn. Budget the distinct stages and verify the end-to-end result directly.
-
-| Metric | Minimum viable | Best |
-|---|---:|---:|
-| STT: end of speech → final transcript | ≤350 ms | ≤150 ms |
-| LLM: final transcript → first speakable response text | ≤375 ms | ≤200 ms |
-| TTS: first text → first audio | ≤100 ms | ≤100 ms |
-| Network, orchestration, and buffering allowance | ≤290 ms | ≤300 ms |
-| End-to-end: end of speech → first audible reply | ≤1,115 ms | ≤750 ms |
-
 ## DEPLOY
 
 **Task**: `worker-voice:deploy-beam`
