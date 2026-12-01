@@ -62,7 +62,6 @@ export const AdjacentChoicePicker = <const TOptions extends readonly ChoiceOptio
           return (
             <div
               className="adjacent-choice-picker__slide"
-              data-choice-id={option.id}
               key={option.id}
             >
               <input
