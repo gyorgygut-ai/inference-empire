@@ -20,7 +20,7 @@ test('establishes a relayed data-channel connection', async () => {
     } finally {
       await closeClients(client.peer)
     }
-  })
+  }, true)
 
   expect(result).toBe(true)
 })

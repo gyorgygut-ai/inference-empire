@@ -13,7 +13,7 @@ Realtime HTTP service for WebRTC; not a GPU inference worker.
 **NX**:
   - **Cmd**: `npx tsx apps/workers/webrtc/src/server.ts`
   - **Readiness**: `{ continuous, readyWhen: { url: "http://127.0.0.1:{env.DEV_WEBRTC_WORKER_PORT}" }}`
-  - **Testing**: `test-unit` runs the worker behavior tests; `test-unit:watch` watches them
+  - **Testing**: `test-unit` runs local worker behavior tests; `test-unit:watch` watches them; `test-acceptance` verifies live TURN relay connectivity
   - **Lint**: `lint`
 
 ---
@@ -23,7 +23,7 @@ Realtime HTTP service for WebRTC; not a GPU inference worker.
 - `src/server.ts`: serves health, TURN configuration, SDP signaling, and isolated data-channel sessions
 - `tests/serve.test.ts`: verifies health and CORS
 - `tests/offer-answer.test.ts`: verifies SDP offer/answer negotiation
-- `tests/turn-connection.test.ts`: verifies a relayed data-channel connection
+- `tests/turn-connection.test.ts`: acceptance test for a relayed data-channel connection
 - `tests/arbitrary-data.test.ts`: verifies JSON input/output
 - `tests/client-isolation.test.ts`: verifies concurrent clients receive isolated output
 - `tests/invalid-input.test.ts`: verifies invalid data-channel messages are rejected

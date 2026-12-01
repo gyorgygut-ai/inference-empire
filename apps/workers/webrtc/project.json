@@ -42,10 +42,22 @@
       "options": {
         "cwd": "{workspaceRoot}",
         "env": {
+          "PORT": "${DEV_WEBRTC_WORKER_PORT}"
+        },
+        "command": "npx vitest run --config apps/workers/webrtc/vitest.config.ts"
+      }
+    },
+    "test-acceptance": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "dependsOn": ["prebuild"],
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "env": {
           "PORT": "${DEV_WEBRTC_WORKER_PORT}",
           "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}"
         },
-        "command": "npx vitest run --config apps/workers/webrtc/vitest.config.ts"
+        "command": "npx vitest run --config apps/workers/webrtc/vitest.acceptance.config.ts"
       }
     },
     "test-unit:watch": {
@@ -55,8 +67,7 @@
       "options": {
         "cwd": "{workspaceRoot}",
         "env": {
-          "PORT": "${DEV_WEBRTC_WORKER_PORT}",
-          "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}"
+          "PORT": "${DEV_WEBRTC_WORKER_PORT}"
         },
         "command": "npx vitest --config apps/workers/webrtc/vitest.config.ts"
       }

@@ -95,6 +95,11 @@ async function readBody(request: IncomingMessage) {
 }
 
 async function getIceConfiguration() {
+  const testConfiguration = process.env.WEBRTC_TEST_ICE_CONFIGURATION
+  if (process.env.NODE_ENV === 'test' && testConfiguration) {
+    return JSON.parse(testConfiguration) as { iceServers: [] }
+  }
+
   const token = process.env.SECRET_HUGGINGFACE_TOKEN
   if (!token) {
     throw new Error('SECRET_HUGGINGFACE_TOKEN is required')

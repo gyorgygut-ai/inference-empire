@@ -4,10 +4,17 @@ import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { RTCPeerConnection, type RTCDataChannel, type RTCIceCandidateStats, type RTCIceServer } from 'werift'
 
-export async function withWorker<T>(run: (url: string) => Promise<T>): Promise<T> {
+export async function withWorker<T>(run: (url: string) => Promise<T>, liveTurn = false): Promise<T> {
   const port = await getAvailablePort()
+  const env = { ...process.env, PORT: String(port), NODE_ENV: 'test' }
+  if (liveTurn) {
+    delete env.WEBRTC_TEST_ICE_CONFIGURATION
+  } else {
+    delete env.SECRET_HUGGINGFACE_TOKEN
+    env.WEBRTC_TEST_ICE_CONFIGURATION = JSON.stringify({ iceServers: [] })
+  }
   const worker = spawn(process.execPath, [resolve('node_modules/tsx/dist/cli.mjs'), 'apps/workers/webrtc/src/server.ts'], {
-    env: { ...process.env, PORT: String(port) },
+    env,
     stdio: 'ignore',
   })
   const url = `http://127.0.0.1:${port}`
