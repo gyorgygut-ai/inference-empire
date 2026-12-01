@@ -11,8 +11,8 @@
       "{workspaceRoot}/package.json"
     ],
     "schemas": [
-      "{workspaceRoot}/packages/schemas/{env,workers}/*.schema.json",
-      "{workspaceRoot}/packages/schemas/{env,workers}/*.schema.ts"
+      "{workspaceRoot}/packages/schemas/{env,workers,performance}/*.schema.json",
+      "{workspaceRoot}/packages/schemas/{env,workers,performance}/*.schema.ts"
     ],
     "production": [
       "default",

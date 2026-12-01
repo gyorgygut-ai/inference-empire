@@ -76,6 +76,7 @@ archive/
 .ruff_cache/
 
 node_modules
+.tools/k6/
 
 .nx/installation
 .nx/cache

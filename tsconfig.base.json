@@ -9,6 +9,9 @@
       "@inference/task-queue-client": [
         "./packages/task-queue-client/src/index.ts"
       ],
+      "@inference/budgets": [
+        "./packages/budgets/src/index.ts"
+      ],
       "@inference/types": [
         "./packages/types/src/index.ts"
       ],

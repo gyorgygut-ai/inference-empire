@@ -74,6 +74,20 @@
         "args": "--port=\"$DEV_VOICE_CHAT_PORT\""
       }
     },
+    "test-performance-dev": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "dependsOn": [
+        { "projects": ["voice-chat"], "target": "dev", "waitFor": "ready" }
+      ],
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "env": {
+          "SUBJECT_UNDER_TEST_URL": "http://127.0.0.1:${DEV_VOICE_CHAT_PORT}"
+        },
+        "command": "npm run k6:install && .tools/k6/1.8.3/k6 run apps/voice-chat/performance.js"
+      }
+    },
     "deploy": {
       "executor": "dotenvx:run-commands",
       "cache": false,
@@ -94,6 +108,18 @@
         },
         "command": "npx vercel deploy --project \"$VERCEL_PROJECT_ID\" --prod",
         "args": "--yes -b SECRET_WORKER_URL=\"$SECRET_WORKER_URL\" -b VOICE_WORKER_AUTH_TOKEN=\"$VOICE_WORKER_AUTH_TOKEN\" -b NEXT_PUBLIC_VOICE_CHAT_TARGET=\"$NEXT_PUBLIC_VOICE_CHAT_TARGET\" -e SECRET_WORKER_URL=\"$SECRET_WORKER_URL\" -e VOICE_WORKER_AUTH_TOKEN=\"$VOICE_WORKER_AUTH_TOKEN\" -e NEXT_PUBLIC_VOICE_CHAT_TARGET=\"$NEXT_PUBLIC_VOICE_CHAT_TARGET\""
+      }
+    },
+    "test-performance-deploy": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "dependsOn": ["deploy"],
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "env": {
+          "SUBJECT_UNDER_TEST_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-vercel-url.ts ${SECRET_VOICE_CHAT_VERCEL_PROJECT_ID})"
+        },
+        "command": "npm run k6:install && .tools/k6/1.8.3/k6 run apps/voice-chat/performance.js"
       }
     }
   }

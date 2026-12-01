@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "performance-budgets.schema.json",
+  "title": "PerformanceBudgets",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["budgets"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "budgets": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": {
+          "$ref": "#/$defs/PerformanceBudget"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "PerformanceBudget": {
+      "title": "PerformanceBudget",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "percentile", "minimum", "awesome"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "secret_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "health_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fixture": {
+          "type": "string",
+          "minLength": 1
+        },
+        "percentile": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "minimum": {
+          "type": "number",
+          "minimum": 0
+        },
+        "awesome": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

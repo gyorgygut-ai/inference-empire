@@ -1,0 +1,46 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "budgets",
+  "projectType": "library",
+  "sourceRoot": "packages/budgets/src",
+  "tags": ["type:lib", "scope:performance"],
+  "targets": {
+    "prebuild": {
+      "executor": "nx:noop",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/packages/schemas/performance/*.schema.json",
+        "{workspaceRoot}/packages/schemas/tools/generate-zod-from-json.ts"
+      ],
+      "outputs": [
+        "{projectRoot}/src/performance-budgets.schema.ts"
+      ],
+      "dependsOn": [
+        {
+          "projects": ["schemas"],
+          "target": "build-ts",
+          "options": "forward"
+        }
+      ],
+      "options": {
+        "source": "packages/schemas/performance/performance-budgets.schema.json",
+        "out": "packages/budgets/src/performance-budgets.schema.ts"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["prebuild"],
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/src/**/*.ts",
+        "{projectRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.base.json",
+        "{workspaceRoot}/package-lock.json"
+      ],
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "command": "npx tsc --noEmit --project packages/budgets/tsconfig.json"
+      }
+    }
+  }
+}

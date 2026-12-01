@@ -1,0 +1,60 @@
+{
+  "$schema": "../schemas/performance/performance-budgets.schema.json",
+  "budgets": {
+    "worker-stt": {
+      "time_to_first_output": {
+        "path": "/v1/audio/transcriptions",
+        "model": "faster_whisper_large_v3",
+        "fixture": "../../voice/tests/fixtures/message.wav",
+        "percentile": 50,
+        "minimum": 350,
+        "awesome": 150
+      }
+    },
+    "worker-llm": {
+      "time_to_first_output": {
+        "path": "/v1/chat/completions",
+        "model": "qwen2_5_3b_instruct",
+        "percentile": 50,
+        "minimum": 375,
+        "awesome": 200
+      }
+    },
+    "worker-tts": {
+      "time_to_first_output": {
+        "path": "/v1/audio/speech/stream",
+        "model": "resembleai_chatterbox_tts",
+        "percentile": 50,
+        "minimum": 100,
+        "awesome": 100
+      }
+    },
+    "worker-voice": {
+      "time_to_first_output": {
+        "path": "/v1/realtime/calls",
+        "secret_path": "/v1/realtime/client_secrets",
+        "health_path": "/health",
+        "fixture": "./fixtures/message.wav",
+        "percentile": 50,
+        "minimum": 1115,
+        "awesome": 750
+      }
+    },
+    "face-value": {
+      "time_to_respond": {
+        "path": "/",
+        "percentile": 50,
+        "minimum": 30000,
+        "awesome": 15000
+      }
+    },
+    "voice-chat": {
+      "time_to_respond": {
+        "path": "/",
+        "percentile": 50,
+        "minimum": 1115,
+        "awesome": 750
+      }
+    }
+  }
+}
