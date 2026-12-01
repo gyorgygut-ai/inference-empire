@@ -5,11 +5,17 @@
   "sourceRoot": "apps/workers/webrtc/src",
   "tags": ["type:app", "scope:realtime"],
   "targets": {
+    "predev": {
+      "executor": "dotenvx:run-commands",
+      "options": {
+        "command": "kill-port \"$DEV_WEBRTC_WORKER_PORT\""
+      }
+    },
     "dev": {
       "executor": "dotenvx:run-commands",
       "continuous": true,
       "cache": false,
-      "dependsOn": ["prebuild"],
+      "dependsOn": ["prebuild", "predev"],
       "readyWhen": {
         "url": "http://127.0.0.1:{env.DEV_WEBRTC_WORKER_PORT}"
       },

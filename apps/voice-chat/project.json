@@ -5,8 +5,11 @@
   "sourceRoot": "apps/voice-chat",
   "targets": {
     "predev": {
-      "executor": "nx:noop",
-      "dependsOn": ["prebuild"]
+      "executor": "dotenvx:run-commands",
+      "dependsOn": ["prebuild"],
+      "options": {
+        "command": "kill-port \"$DEV_VOICE_CHAT_PORT\""
+      }
     },
     "prebuild": {
       "executor": "nx:noop",

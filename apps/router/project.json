@@ -10,6 +10,20 @@
         "prebuild"
       ]
     },
+    "predev-flux2": {
+      "executor": "dotenvx:run-commands",
+      "dependsOn": ["predev"],
+      "options": {
+        "command": "kill-port \"$DEV_ROUTER_FLUX2_PORT\" \"$DEV_ROUTER_FLUX2_INSPECTOR_PORT\""
+      }
+    },
+    "predev-tinysd": {
+      "executor": "dotenvx:run-commands",
+      "dependsOn": ["predev"],
+      "options": {
+        "command": "kill-port \"$DEV_ROUTER_TINYSD_PORT\" \"$DEV_ROUTER_TINYSD_INSPECTOR_PORT\""
+      }
+    },
     "prebuild": {
       "executor": "nx:noop",
       "dependsOn": [
@@ -53,18 +67,18 @@
         "url": "http://localhost:{env.DEV_ROUTER_FLUX2_PORT}"
       },
       "dependsOn": [
-        "predev",
+        "predev-flux2",
         "worker-flux2:dev-cloudflare"
       ],
       "options": {
         "cwd": "apps/router",
         "env": {
           "AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
-          "WORKER_CLOUDFLARE_URL": "http://localhost:8791",
+          "WORKER_CLOUDFLARE_URL": "http://localhost:${DEV_WORKER_FLUX2_CLOUDFLARE_PORT}",
           "CLOUDFLARE_INCLUDE_PROCESS_ENV": "true"
         },
         "command": "npx wrangler dev",
-        "args": "-c wrangler.flux2.toml --port=\"$DEV_ROUTER_FLUX2_PORT\" --inspector-port 9229 --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/flux2"
+        "args": "-c wrangler.flux2.toml --port=\"$DEV_ROUTER_FLUX2_PORT\" --inspector-port \"$DEV_ROUTER_FLUX2_INSPECTOR_PORT\" --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/flux2"
       }
     },
     "dev-tinysd": {
@@ -75,7 +89,7 @@
         "url": "http://localhost:{env.DEV_ROUTER_TINYSD_PORT}"
       },
       "dependsOn": [
-        "predev",
+        "predev-tinysd",
         "worker-tiny_sd:deploy-beam"
       ],
       "options": {
@@ -86,7 +100,7 @@
           "CLOUDFLARE_INCLUDE_PROCESS_ENV": "true"
         },
         "command": "npx wrangler dev",
-        "args": "-c wrangler.tinysd.toml --port=\"$DEV_ROUTER_TINYSD_PORT\" --inspector-port 9230 --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/tinysd"
+        "args": "-c wrangler.tinysd.toml --port=\"$DEV_ROUTER_TINYSD_PORT\" --inspector-port \"$DEV_ROUTER_TINYSD_INSPECTOR_PORT\" --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/tinysd"
       }
     },
     "dev": {

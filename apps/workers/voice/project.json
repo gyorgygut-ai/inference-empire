@@ -5,6 +5,12 @@
   "sourceRoot": "apps/workers/voice",
   "tags": ["type:app","scope:gpu-worker","model:voice"],
   "targets": {
+    "predev": {
+      "executor": "dotenvx:run-commands",
+      "options": {
+        "command": "kill-port \"$DEV_VOICE_WORKER_PORT\""
+      }
+    },
     "deploy-beam": {
       "executor": "dotenvx:run-commands",
       "cache": true,
@@ -110,15 +116,15 @@
         "env": {
           "REAL_STT_AUDIO_TRANSCRIPTIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-stt)",
           "REAL_STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
-          "STUB_STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:18761",
+          "STUB_STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
           "STUB_STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "REAL_LLM_CHAT_COMPLETIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-llm)",
           "REAL_LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
-          "STUB_LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:18762",
+          "STUB_LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_LLM_WORKER_PORT}",
           "STUB_LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
           "REAL_TTS_AUDIO_SPEECH_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-tts)",
           "REAL_TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
-          "STUB_TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:18763",
+          "STUB_TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_STUB_PORT}",
           "STUB_TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}"
         },
         "command": "uv run --locked --project apps/workers/voice pytest",
@@ -129,25 +135,26 @@
       "executor": "dotenvx:run-commands",
       "continuous": true,
       "cache": false,
-      "readyWhen": {
-        "url": "http://127.0.0.1:{env.DEV_VOICE_WORKER_PORT}/health"
-      },
       "dependsOn": [
+        "predev",
         { "projects": ["worker-stt"], "target": "dev-local", "waitFor": "ready" },
         { "projects": ["worker-llm"], "target": "dev-local", "waitFor": "ready" },
         { "projects": ["worker-tts"], "target": "dev-local", "waitFor": "ready" }
       ],
+      "readyWhen": {
+        "url": "http://127.0.0.1:{env.DEV_VOICE_WORKER_PORT}/health"
+      },
       "options": {
         "cwd": "{projectRoot}",
         "env": {
           "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}",
           "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
-          "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:18761",
+          "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
           "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
-          "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:18762",
+          "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_LLM_WORKER_PORT}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
-          "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:18764",
+          "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_WORKER_PORT}",
           "VOICE_REFERENCES_DIR": "tests/fixtures"
         },
         "command": "uv run --locked uvicorn",
@@ -158,14 +165,15 @@
       "executor": "dotenvx:run-commands",
       "continuous": true,
       "cache": false,
-      "readyWhen": {
-        "url": "http://127.0.0.1:{env.DEV_VOICE_WORKER_PORT}/health"
-      },
       "dependsOn": [
+        "predev",
         "worker-stt:deploy-beam",
         "worker-llm:deploy-beam",
         { "projects": ["worker-tts"], "target": "dev-local", "waitFor": "ready" }
       ],
+      "readyWhen": {
+        "url": "http://127.0.0.1:{env.DEV_VOICE_WORKER_PORT}/health"
+      },
       "options": {
         "cwd": "{projectRoot}",
         "env": {
@@ -176,7 +184,7 @@
           "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
           "LLM_CHAT_COMPLETIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-llm)",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
-          "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:18764",
+          "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_WORKER_PORT}",
           "VOICE_REFERENCES_DIR": "tests/fixtures"
         },
         "command": "uv run --locked uvicorn",
@@ -187,25 +195,26 @@
       "executor": "dotenvx:run-commands",
       "continuous": true,
       "cache": false,
-      "readyWhen": {
-        "url": "http://127.0.0.1:{env.DEV_VOICE_WORKER_PORT}/health"
-      },
       "dependsOn": [
+        "predev",
         { "projects": ["worker-stt"], "target": "stub-beam", "waitFor": "ready" },
         { "projects": ["worker-llm"], "target": "stub-beam", "waitFor": "ready" },
         { "projects": ["worker-tts"], "target": "stub-beam", "waitFor": "ready" }
       ],
+      "readyWhen": {
+        "url": "http://127.0.0.1:{env.DEV_VOICE_WORKER_PORT}/health"
+      },
       "options": {
         "cwd": "{projectRoot}",
         "env": {
           "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}",
           "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
-          "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:18761",
+          "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
           "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
-          "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:18762",
+          "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_LLM_WORKER_PORT}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
-          "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:18763",
+          "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_STUB_PORT}",
           "VOICE_REFERENCES_DIR": "tests/fixtures"
         },
         "command": "uv run --locked uvicorn",

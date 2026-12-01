@@ -5,6 +5,12 @@
   "sourceRoot": "apps/webrtc-bench/src",
   "tags": ["type:app", "scope:realtime"],
   "targets": {
+    "predev": {
+      "executor": "dotenvx:run-commands",
+      "options": {
+        "command": "kill-port \"$DEV_WEBRTC_BENCH_PORT\""
+      }
+    },
     "dev": {
       "executor": "dotenvx:run-commands",
       "continuous": true,
@@ -13,6 +19,7 @@
         "url": "http://127.0.0.1:{env.DEV_WEBRTC_BENCH_PORT}"
       },
       "dependsOn": [
+        "predev",
         { "projects": ["worker-webrtc"], "target": "dev", "waitFor": "ready" }
       ],
       "options": {

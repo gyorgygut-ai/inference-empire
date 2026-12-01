@@ -9,12 +9,18 @@
     "model:stt"
   ],
   "targets": {
+    "predev": {
+      "executor": "dotenvx:run-commands",
+      "options": {
+        "command": "kill-port \"$DEV_STT_WORKER_PORT\""
+      }
+    },
     "dev-local": {
       "executor": "dotenvx:run-commands",
       "continuous": true,
       "cache": false,
-      "dependsOn": ["prebuild"],
-      "readyWhen": { "url": "http://127.0.0.1:18761/health" },
+      "dependsOn": ["prebuild", "predev"],
+      "readyWhen": { "url": "http://127.0.0.1:{env.DEV_STT_WORKER_PORT}/health" },
       "options": {
         "cwd": "{projectRoot}",
         "env": {
@@ -26,21 +32,22 @@
           "STT_COMPUTE_TYPE": "int8"
         },
         "command": "uv run --locked uvicorn",
-        "args": "shared.worker_stt_audio_transcriptions:build_app --factory --host 127.0.0.1 --port 18761"
+        "args": "shared.worker_stt_audio_transcriptions:build_app --factory --host 127.0.0.1 --port \"$DEV_STT_WORKER_PORT\""
       }
     },
     "stub-beam": {
       "executor": "dotenvx:run-commands",
       "continuous": true,
       "cache": false,
-      "readyWhen": { "url": "http://127.0.0.1:18761/health" },
+      "dependsOn": ["predev"],
+      "readyWhen": { "url": "http://127.0.0.1:{env.DEV_STT_WORKER_PORT}/health" },
       "options": {
         "cwd": "{projectRoot}",
         "env": {
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}"
         },
         "command": "uv run --locked --project ../../../ uvicorn",
-        "args": "fakes.worker_stt_audio_transcriptions_beam:app --host 127.0.0.1 --port 18761"
+        "args": "fakes.worker_stt_audio_transcriptions_beam:app --host 127.0.0.1 --port \"$DEV_STT_WORKER_PORT\""
       }
     },
     "deploy-beam": {

@@ -10,6 +10,10 @@ if [[ -z "${SECRET_HUGGINGFACE_TOKEN:-}" || -z "${TTS_AUDIO_SPEECH_API_KEY:-}" ]
   echo "worker-tts:dev-mps requires the configured Hugging Face and TTS credentials" >&2
   exit 1
 fi
+if [[ -z "${DEV_TTS_WORKER_PORT:-}" ]]; then
+  echo "worker-tts:dev-local requires DEV_TTS_WORKER_PORT" >&2
+  exit 1
+fi
 
 uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python \
@@ -38,4 +42,4 @@ uv pip install --python .venv/bin/python --no-deps chatterbox-streaming==0.1.2
 
 export PYTHONPATH=.
 exec .venv/bin/python -m uvicorn shared.worker_tts_audio_speech:build_app \
-  --factory --host 127.0.0.1 --port 18764
+  --factory --host 127.0.0.1 --port "$DEV_TTS_WORKER_PORT"

@@ -5,8 +5,11 @@
   "sourceRoot": "apps/face-value/src",
   "targets": {
     "predev": {
-      "executor": "nx:noop",
-      "dependsOn": ["prebuild"]
+      "executor": "dotenvx:run-commands",
+      "dependsOn": ["prebuild"],
+      "options": {
+        "command": "kill-port \"$DEV_FACE_VALUE_PORT\""
+      }
     },
     "prebuild": {
       "executor": "nx:noop",

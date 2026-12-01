@@ -5,26 +5,39 @@
   "sourceRoot": "apps/workers/tts",
   "tags": ["type:app","scope:gpu-worker","model:tts"],
   "targets": {
+    "predev-stub": {
+      "executor": "dotenvx:run-commands",
+      "options": {
+        "command": "kill-port \"$DEV_TTS_STUB_PORT\""
+      }
+    },
+    "predev-local": {
+      "executor": "dotenvx:run-commands",
+      "options": {
+        "command": "kill-port \"$DEV_TTS_WORKER_PORT\""
+      }
+    },
     "stub-beam": {
       "executor": "dotenvx:run-commands",
       "continuous": true,
       "cache": false,
-      "readyWhen": { "url": "http://127.0.0.1:18763/health" },
+      "dependsOn": ["predev-stub"],
+      "readyWhen": { "url": "http://127.0.0.1:{env.DEV_TTS_STUB_PORT}/health" },
       "options": {
         "cwd": "{projectRoot}",
         "env": {
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}"
         },
         "command": "uv run --locked --project ../../../ uvicorn",
-        "args": "fakes.worker_tts_audio_speech_beam:app --host 127.0.0.1 --port 18763"
+        "args": "fakes.worker_tts_audio_speech_beam:app --host 127.0.0.1 --port \"$DEV_TTS_STUB_PORT\""
       }
     },
     "dev-local": {
       "executor": "dotenvx:run-commands",
       "continuous": true,
       "cache": false,
-      "dependsOn": ["prebuild"],
-      "readyWhen": { "url": "http://127.0.0.1:18764/health" },
+      "dependsOn": ["prebuild", "predev-local"],
+      "readyWhen": { "url": "http://127.0.0.1:{env.DEV_TTS_WORKER_PORT}/health" },
       "options": {
         "cwd": "{projectRoot}",
         "env": {
@@ -42,7 +55,7 @@
       "options": {
         "cwd": "{workspaceRoot}",
         "env": {
-          "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:18764",
+          "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_WORKER_PORT}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}"
         },
         "command": "apps/workers/tts/.venv/bin/python",

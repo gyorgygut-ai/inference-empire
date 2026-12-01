@@ -33,6 +33,12 @@
         "out": "apps/workers/flux2/cloudflare/dist/flux2.schema.ts"
       }
     },
+    "predev-cloudflare": {
+      "executor": "dotenvx:run-commands",
+      "options": {
+        "command": "kill-port \"$DEV_WORKER_FLUX2_CLOUDFLARE_PORT\" \"$DEV_WORKER_FLUX2_CLOUDFLARE_INSPECTOR_PORT\""
+      }
+    },
     "test-cloudflare": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -73,9 +79,9 @@
       "continuous": true,
       "cache": false,
       "readyWhen": {
-        "url": "http://localhost:8791/health"
+        "url": "http://localhost:{env.DEV_WORKER_FLUX2_CLOUDFLARE_PORT}/health"
       },
-      "dependsOn": ["prebuild-cloudflare"],
+      "dependsOn": ["prebuild-cloudflare", "predev-cloudflare"],
       "options": {
         "cwd": "{projectRoot}/cloudflare",
         "env": {
@@ -83,7 +89,7 @@
           "CLOUDFLARE_INCLUDE_PROCESS_ENV": "true"
         },
         "command": "npx wrangler dev",
-        "args": "--config wrangler.jsonc --port 8791 --inspector-port 9231 --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/flux2-cloudflare"
+        "args": "--config wrangler.jsonc --port \"$DEV_WORKER_FLUX2_CLOUDFLARE_PORT\" --inspector-port \"$DEV_WORKER_FLUX2_CLOUDFLARE_INSPECTOR_PORT\" --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/flux2-cloudflare"
       }
     },
     "deploy-cloudflare": {
