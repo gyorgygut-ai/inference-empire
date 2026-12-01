@@ -1,8 +1,21 @@
 {
   "settings": {
-    "exaggeration": 0.5,
-    "cfg_weight": 0.5,
     "temperature": 0.8
   },
-  "score": 0.7012917995452881
+  "score": 0.762426495552063,
+  "model": "chatterbox-turbo",
+  "score_history": [
+    {
+      "benchmark_version": 4,
+      "generation_seed": 2026,
+      "model": "chatterbox-turbo",
+      "settings": {
+        "temperature": 0.8
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, ‘I’m glad you stayed; we still have plenty of time.’ By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.762426495552063,
+      "device": "mps",
+      "generation_seconds": 106.54957229100182
+    }
+  ]
 }

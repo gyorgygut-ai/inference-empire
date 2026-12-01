@@ -65,6 +65,37 @@
         "args": "tests/unit"
       }
     },
+    "preprocess-references": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "inputs": [
+        "{projectRoot}/tools/preprocess_reference_voices.py",
+        "{projectRoot}/references/**/*",
+        "{projectRoot}/voice-tools/pyproject.toml",
+        "{projectRoot}/voice-tools/uv.lock"
+      ],
+      "options": {
+        "cwd": "{projectRoot}",
+        "env": { "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}" },
+        "command": "uv run --locked --project voice-tools python",
+        "args": "tools/preprocess_reference_voices.py"
+      }
+    },
+    "score-reference-voice": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "inputs": [
+        "{projectRoot}/tools/score_reference_voice.py",
+        "{projectRoot}/voice-tools/pyproject.toml",
+        "{projectRoot}/voice-tools/uv.lock"
+      ],
+      "options": {
+        "cwd": "{projectRoot}",
+        "env": { "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}" },
+        "command": "uv run --locked --project voice-tools python tools/score_reference_voice.py",
+        "args": ""
+      }
+    },
     "test-integration": {
       "executor": "dotenvx:run-commands",
       "cache": false,

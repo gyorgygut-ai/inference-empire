@@ -33,7 +33,7 @@ Realtime voice worker. Client connects directly over WebRTC.
 - **Approach**:
   - Keep the reference audio, conditioning, model, scoring setup, and one fixed multi-sentence benchmark text unchanged across comparisons.
   - Record a baseline score and all synthesis settings; use the same generation seed for every round.
-  - Tune `cfg_weight` and `exaggeration` with small, documented trials; account for their interaction when comparing settings.
+  - Tune `exaggeration` with small, documented trials.
   - Keep `temperature` fixed during those trials; change it only in a separate experiment if needed.
   - Save every round’s settings and score, including low scores; select the best measured settings.
   - Rerun the best settings to confirm the improvement before updating the manifest’s best settings.

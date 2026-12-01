@@ -12,12 +12,16 @@ from typing import Any, cast
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REFERENCES_DIR = PROJECT_ROOT / "references"
 MODEL_ID = "ResembleAI/chatterbox"
-GENERATION_SETTINGS = {
-    "exaggeration": 0.5,
-    "cfg_weight": 0.5,
-    "temperature": 0.8,
-}
+GENERATION_SETTINGS = {"temperature": 0.8}
 logger = logging.getLogger("preprocess_reference_voices")
+
+
+def select_device(torch: Any) -> str:
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
 
 
 def load_model() -> Any:
@@ -31,18 +35,18 @@ def load_model() -> Any:
         login = importlib.import_module("huggingface_hub").login
     except ImportError as error:
         raise RuntimeError(
-            "Install the worker-tts Chatterbox runtime dependencies before preprocessing"
+            "Install the voice-scoring tool dependencies before preprocessing"
         ) from error
 
     login(token=token, add_to_git_credential=False)
     if getattr(perth, "PerthImplicitWatermarker", None) is None:
         perth.PerthImplicitWatermarker = perth.DummyWatermarker
     try:
-        chatterbox_tts = importlib.import_module("chatterbox.tts")
-        ChatterboxTTS = chatterbox_tts.ChatterboxTTS
+        chatterbox_turbo = importlib.import_module("chatterbox.tts_turbo")
+        ChatterboxTurboTTS = chatterbox_turbo.ChatterboxTurboTTS
     except ImportError as error:
         raise RuntimeError(
-            "Install the worker-tts Chatterbox runtime dependencies before preprocessing"
+            "Install the voice-scoring tool dependencies before preprocessing"
         ) from error
 
     is_apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
@@ -57,11 +61,9 @@ def load_model() -> Any:
             )
 
         torch.load = patched_torch_load
-        device = "mps" if torch.backends.mps.is_available() else "cpu"
-    else:
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = select_device(torch)
 
-    model = ChatterboxTTS.from_pretrained(device=device)
+    model = ChatterboxTurboTTS.from_pretrained(device=device)
     logger.info("Loaded %s on %s", MODEL_ID, device)
     return model
 
@@ -86,19 +88,16 @@ def process_voice(model: Any, voice_dir: Path) -> None:
         if isinstance(loaded, dict):
             previous_manifest = loaded
 
-    model.prepare_conditionals(
-        str(reference_path),
-        exaggeration=GENERATION_SETTINGS["exaggeration"],
-    )
+    model.prepare_conditionals(str(reference_path))
     conditionals = getattr(model, "conds", None)
     if conditionals is None or not callable(getattr(conditionals, "save", None)):
         raise RuntimeError("Chatterbox did not produce serializable conditionals")
     conditionals.save(conditioning_path)
 
-    manifest = {
-        "settings": GENERATION_SETTINGS,
-        "score": previous_manifest.get("score"),
-    }
+    manifest = dict(previous_manifest)
+    manifest["model"] = "chatterbox-turbo"
+    manifest["settings"] = GENERATION_SETTINGS
+    manifest["score"] = previous_manifest.get("score")
     manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
