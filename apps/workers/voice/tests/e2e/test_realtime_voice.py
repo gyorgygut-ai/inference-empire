@@ -9,6 +9,7 @@ from pathlib import Path
 import httpx
 import numpy as np
 import pytest
+from aioice import TransportPolicy
 from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
 from aiortc.contrib.media import MediaPlayer
 from aiortc.mediastreams import MediaStreamError
@@ -32,6 +33,26 @@ def _run_async(coroutine):
     return asyncio.run(coroutine)
 
 
+def _set_relay_only_policy(peer: RTCPeerConnection) -> list:
+    # aiortc does not expose aioice's relay policy through RTCConfiguration.
+    transports = peer._RTCPeerConnection__iceTransports
+    connections = [transport.iceGatherer._connection for transport in transports]
+    for connection in connections:
+        connection._transport_policy = TransportPolicy.RELAY
+    return connections
+
+
+def _restrict_to_relay_protocols(connections: list) -> None:
+    for connection in connections:
+        connection._protocols[:] = [
+            protocol
+            for protocol in connection._protocols
+            if protocol.local_candidate.type == "relay"
+        ]
+        if not any(candidate.type == "relay" for candidate in connection.local_candidates):
+            raise AssertionError("ICE gathering produced no TURN relay candidate")
+
+
 async def _client_secret(client: httpx.AsyncClient, voice: object = UNSET):
     session = {} if voice is UNSET else {"voice": voice}
     response = await client.post(
@@ -46,6 +67,7 @@ async def _client_secret(client: httpx.AsyncClient, voice: object = UNSET):
 async def _start_call(
     voice: object = UNSET,
     audio_path: Path = MESSAGE_AUDIO,
+    relay_only: bool = False,
 ):
     async with httpx.AsyncClient(timeout=CLIENT_TIMEOUT) as client:
         secret = await _client_secret(client, voice)
@@ -87,7 +109,10 @@ async def _start_call(
 
         try:
             offer = await peer.createOffer()
+            relay_connections = _set_relay_only_policy(peer) if relay_only else []
             await peer.setLocalDescription(offer)
+            if relay_only:
+                _restrict_to_relay_protocols(relay_connections)
             deadline = asyncio.get_running_loop().time() + 30
             while peer.iceGatheringState != "complete":
                 if asyncio.get_running_loop().time() >= deadline:
@@ -199,7 +224,9 @@ def test_call_with_missing_or_invalid_session_token_returns_401():
 
 
 async def _call_returns_audio() -> bool:
-    peer, player, _, received_audio, output_rms, messages, _ = await _start_call()
+    peer, player, _, received_audio, output_rms, messages, _ = await _start_call(
+        relay_only=True
+    )
     try:
         await _wait_for_audio(received_audio, messages)
         ice_transport = peer.sctp.transport._transport
@@ -209,11 +236,21 @@ async def _call_returns_audio() -> bool:
             or pair.remote_candidate.type == "relay"
             for pair in selected_pairs
         )
-        return (
-            peer.connectionState == "connected"
-            and max(output_rms, default=0) > 32
-            and relayed
-        )
+        connected = peer.connectionState == "connected"
+        audible_rms = max(output_rms, default=0)
+        if not (connected and audible_rms > 32 and relayed):
+            pairs = [
+                (pair.local_candidate.type, pair.remote_candidate.type)
+                for pair in ice_transport._connection._nominated.values()
+            ]
+            raise AssertionError(
+                "valid realtime call failed acceptance: "
+                f"connection={peer.connectionState}, "
+                f"ice={ice_transport.state}, "
+                f"output_rms={audible_rms:.2f}, "
+                f"nominated_pairs={pairs}"
+            )
+        return True
     finally:
         await peer.close()
         player.audio.stop()

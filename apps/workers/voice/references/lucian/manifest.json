@@ -1,20 +1,10 @@
 {
+  "model": "chatterbox-turbo",
+  "score": 0.7675727605819702,
   "settings": {
-    "temperature": 0.9
+    "temperature": 0.7
   },
-  "score": 0.7458034753799438,
   "score_history": [
-    {
-      "benchmark_version": 3,
-      "generation_seed": 2026,
-      "settings": {
-        "exaggeration": 0.5,
-        "cfg_weight": 0.5,
-        "temperature": 0.8
-      },
-      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.5074232220649719
-    },
     {
       "benchmark_version": 4,
       "generation_seed": 2026,
@@ -22,10 +12,10 @@
       "settings": {
         "temperature": 0.8
       },
-      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, ‘I’m glad you stayed; we still have plenty of time.’ By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.648895800113678,
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.7590248584747314,
       "device": "mps",
-      "generation_seconds": 86.11328529199818
+      "generation_seconds": 55.91483395900286
     },
     {
       "benchmark_version": 4,
@@ -35,9 +25,9 @@
         "temperature": 0.7
       },
       "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.7102041244506836,
+      "score": 0.7675727605819702,
       "device": "mps",
-      "generation_seconds": 36.44610120799916
+      "generation_seconds": 52.37957199999801
     },
     {
       "benchmark_version": 4,
@@ -47,35 +37,21 @@
         "temperature": 0.9
       },
       "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.7458034753799438,
+      "score": 0.7616705894470215,
       "device": "mps",
-      "generation_seconds": 37.45097129200076
+      "generation_seconds": 42.766432542000985
     },
     {
       "benchmark_version": 4,
       "generation_seed": 2026,
       "model": "chatterbox-turbo",
       "settings": {
-        "temperature": 0.8,
-        "repetition_penalty": 1.0
+        "temperature": 0.7
       },
       "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.6765129566192627,
+      "score": 0.7675727605819702,
       "device": "mps",
-      "generation_seconds": 44.442114416997356
-    },
-    {
-      "benchmark_version": 4,
-      "generation_seed": 2026,
-      "model": "chatterbox-turbo",
-      "settings": {
-        "temperature": 0.9
-      },
-      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.7458034753799438,
-      "device": "mps",
-      "generation_seconds": 32.57758595799896
+      "generation_seconds": 44.79234470900337
     }
-  ],
-  "model": "chatterbox-turbo"
+  ]
 }

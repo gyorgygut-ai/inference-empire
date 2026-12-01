@@ -2,15 +2,21 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 import httpx
 import numpy as np
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
 
 INFERENCE_TIMEOUT = httpx.Timeout(connect=2.0, read=120.0, write=2.0, pool=1.0)
 LLM_TIMEOUT = httpx.Timeout(connect=2.0, read=120.0, write=2.0, pool=1.0)
@@ -75,6 +81,17 @@ class InferenceClient:
         url = endpoint.url.rstrip("/")
         if not url.endswith(path):
             url += path
+        stage = {
+            "/v1/audio/transcriptions": "stt",
+            "/v1/chat/completions": "llm",
+            "/v1/audio/speech": "tts",
+        }.get(path, "inference")
+        started = time.monotonic()
+        logger.info(
+            "inference request started stage=%s endpoint=%s",
+            stage,
+            urlsplit(url).hostname,
+        )
         try:
             with httpx.Client(
                 timeout=self.timeout if timeout is None else timeout,
@@ -82,15 +99,40 @@ class InferenceClient:
                 headers={"Authorization": f"Bearer {endpoint.api_key}"},
             ) as client:
                 response = client.post(url, **kwargs)
+                logger.info(
+                    "inference response stage=%s status=%d elapsed_ms=%d",
+                    stage,
+                    response.status_code,
+                    round((time.monotonic() - started) * 1000),
+                )
                 response.raise_for_status()
                 return response
         except httpx.TimeoutException as error:
+            logger.exception(
+                "inference request timed out stage=%s endpoint=%s elapsed_ms=%d",
+                stage,
+                urlsplit(url).hostname,
+                round((time.monotonic() - started) * 1000),
+            )
             raise RuntimeError("Inference endpoint timed out") from error
         except httpx.HTTPStatusError as error:
+            logger.error(
+                "inference request rejected stage=%s status=%d elapsed_ms=%d",
+                stage,
+                error.response.status_code,
+                round((time.monotonic() - started) * 1000),
+            )
             raise RuntimeError(
                 f"Inference endpoint returned HTTP {error.response.status_code}"
             ) from error
         except httpx.RequestError as error:
+            logger.exception(
+                "inference transport failed stage=%s endpoint=%s error_type=%s elapsed_ms=%d",
+                stage,
+                urlsplit(url).hostname,
+                type(error).__name__,
+                round((time.monotonic() - started) * 1000),
+            )
             raise RuntimeError("Inference endpoint request failed") from error
 
     def transcribe(self, audio: bytes, filename: str) -> str:
@@ -131,6 +173,9 @@ class InferenceClient:
         path = "/v1/chat/completions"
         if not url.endswith(path):
             url += path
+        started = time.monotonic()
+        characters = 0
+        logger.info("inference request started stage=llm endpoint=%s", urlsplit(url).hostname)
         try:
             with httpx.Client(
                 timeout=LLM_TIMEOUT,
@@ -142,12 +187,22 @@ class InferenceClient:
                     url,
                     json={"model": "configured", "messages": messages, "stream": True},
                 ) as response:
+                    logger.info(
+                        "inference response stage=llm status=%d elapsed_ms=%d",
+                        response.status_code,
+                        round((time.monotonic() - started) * 1000),
+                    )
                     response.raise_for_status()
                     for line in response.iter_lines():
                         if not line.startswith("data:"):
                             continue
                         data = line[5:].strip()
                         if data == "[DONE]":
+                            logger.info(
+                                "inference stream completed stage=llm chars=%d elapsed_ms=%d",
+                                characters,
+                                round((time.monotonic() - started) * 1000),
+                            )
                             return
                         try:
                             event = json.loads(data)
@@ -169,13 +224,28 @@ class InferenceClient:
                                     "Chat Completions returned non-text stream content"
                                 )
                             yield content
+                            characters += len(content)
         except httpx.TimeoutException as error:
+            logger.exception(
+                "inference stream timed out stage=llm elapsed_ms=%d",
+                round((time.monotonic() - started) * 1000),
+            )
             raise RuntimeError("Inference endpoint timed out") from error
         except httpx.HTTPStatusError as error:
+            logger.error(
+                "inference stream rejected stage=llm status=%d elapsed_ms=%d",
+                error.response.status_code,
+                round((time.monotonic() - started) * 1000),
+            )
             raise RuntimeError(
                 f"Inference endpoint returned HTTP {error.response.status_code}"
             ) from error
         except httpx.RequestError as error:
+            logger.exception(
+                "inference stream transport failed stage=llm error_type=%s elapsed_ms=%d",
+                type(error).__name__,
+                round((time.monotonic() - started) * 1000),
+            )
             raise RuntimeError("Inference endpoint request failed") from error
 
     def stream_speak(
@@ -200,6 +270,10 @@ class InferenceClient:
         path = "/v1/audio/speech/stream"
         if not url.endswith(path):
             url += path
+        started = time.monotonic()
+        chunks = 0
+        samples_count = 0
+        logger.info("inference request started stage=tts endpoint=%s", urlsplit(url).hostname)
         try:
             with httpx.Client(
                 timeout=TTS_TIMEOUT,
@@ -207,6 +281,11 @@ class InferenceClient:
                 headers={"Authorization": f"Bearer {self.tts.api_key}"},
             ) as client:
                 with client.stream("POST", url, json=request) as response:
+                    logger.info(
+                        "inference response stage=tts status=%d elapsed_ms=%d",
+                        response.status_code,
+                        round((time.monotonic() - started) * 1000),
+                    )
                     response.raise_for_status()
                     try:
                         sample_rate = int(response.headers["x-sample-rate"])
@@ -225,18 +304,41 @@ class InferenceClient:
                         if complete_bytes:
                             samples = bytes(pending[:complete_bytes])
                             del pending[:complete_bytes]
-                            yield np.frombuffer(samples, dtype="<i2").copy()
+                            decoded = np.frombuffer(samples, dtype="<i2").copy()
+                            chunks += 1
+                            samples_count += len(decoded)
+                            yield decoded
                     if pending:
                         raise RuntimeError(
                             "Audio Speech stream ended with an incomplete PCM sample"
                         )
+                    logger.info(
+                        "inference stream completed stage=tts chunks=%d samples=%d elapsed_ms=%d",
+                        chunks,
+                        samples_count,
+                        round((time.monotonic() - started) * 1000),
+                    )
         except httpx.TimeoutException as error:
+            logger.exception(
+                "inference stream timed out stage=tts elapsed_ms=%d",
+                round((time.monotonic() - started) * 1000),
+            )
             raise RuntimeError("Inference endpoint timed out") from error
         except httpx.HTTPStatusError as error:
+            logger.error(
+                "inference stream rejected stage=tts status=%d elapsed_ms=%d",
+                error.response.status_code,
+                round((time.monotonic() - started) * 1000),
+            )
             raise RuntimeError(
                 f"Inference endpoint returned HTTP {error.response.status_code}"
             ) from error
         except httpx.RequestError as error:
+            logger.exception(
+                "inference stream transport failed stage=tts error_type=%s elapsed_ms=%d",
+                type(error).__name__,
+                round((time.monotonic() - started) * 1000),
+            )
             raise RuntimeError("Inference endpoint request failed") from error
 
 

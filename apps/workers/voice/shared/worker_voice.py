@@ -52,6 +52,7 @@ TURN_SILENCE_ERROR_DURATION = 1.9
 TURN_ACTIVE_AUDIO_RMS_THRESHOLD = 0.005
 SYSTEM_MESSAGE = "You are a concise, helpful voice assistant."
 logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
 
 
 @dataclass(frozen=True)
@@ -355,13 +356,26 @@ def build_app(
                     raise TurnError("stt", "input audio is silent")
                 quiet_turn_audio.pop(session_id, None)
 
+                logger.info(
+                    "realtime turn audio accepted session=%s sample_rate=%d samples=%d rms=%.6f",
+                    session_id,
+                    sample_rate,
+                    samples.size,
+                    input_rms,
+                )
+
                 turn_task = asyncio.create_task(
                     asyncio.to_thread(transcribe_turn, samples, sample_rate, client)
                 )
-                logger.info("realtime turn inference started")
+                logger.info("realtime turn stage=stt started session=%s", session_id)
                 async for frame in wait_with_heartbeat(turn_task):
                     yield frame
                 transcript = await turn_task
+                logger.info(
+                    "realtime turn stage=stt completed session=%s transcript_chars=%d",
+                    session_id,
+                    len(transcript),
+                )
                 audio_queue: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=1)
                 stop_stream = threading.Event()
                 reply_parts: list[str] = []
@@ -409,6 +423,7 @@ def build_app(
                                     continue
 
                     llm_thread = threading.Thread(target=produce_text, daemon=True)
+                    logger.info("realtime turn stage=llm started session=%s", session_id)
                     llm_thread.start()
                     pending = ""
                     try:
@@ -459,7 +474,7 @@ def build_app(
                         send_stream_item(("done", None))
 
                 producer_task = asyncio.create_task(asyncio.to_thread(produce_audio))
-                logger.info("realtime turn speech stream started")
+                logger.info("realtime turn response pipeline started session=%s", session_id)
                 total_square_sum = 0.0
                 total_samples = 0
                 audible = False
@@ -497,6 +512,11 @@ def build_app(
                     total_samples += chunk_samples.size
                     yield SAMPLE_RATE, chunk_samples.reshape(1, -1)
                 await producer_task
+                logger.info(
+                    "realtime turn response pipeline finished session=%s response_chars=%d",
+                    session_id,
+                    sum(map(len, reply_parts)),
+                )
                 if not audible:
                     raise TurnError("tts", "speech synthesis returned empty or silent audio")
                 logger.info("realtime turn speech stream completed samples=%d", total_samples)
@@ -564,11 +584,14 @@ def build_app(
         authorization = http_request.headers.get("authorization", "")
         scheme, _, supplied_token = authorization.partition(" ")
         if not trusted_server_token:
+            logger.warning("client_secrets rejected reason=auth_not_configured")
             raise HTTPException(status_code=503, detail="Session authentication is not configured")
         if scheme.casefold() != "bearer" or not hmac.compare_digest(
             supplied_token.encode(), trusted_server_token.encode()
         ):
+            logger.warning("client_secrets rejected reason=invalid_server_credential")
             raise HTTPException(status_code=401, detail="Invalid server credential")
+        logger.info("client_secrets accepted; resolving TURN configuration")
         try:
             rtc_configuration = await stream.resolve_rtc_configuration()
         except Exception as error:
@@ -577,6 +600,10 @@ def build_app(
                 status_code=503,
                 detail="TURN credentials are unavailable",
             ) from error
+        logger.info(
+            "client_secrets TURN configuration resolved ice_servers=%d",
+            len(rtc_configuration.get("iceServers", [])),
+        )
         requested_voice = request.session.voice if request.session is not None else None
         voice_config = await asyncio.to_thread(resolve_voice, requested_voice)
         token, expires_at = tokens.create(voice_config.name)
@@ -595,10 +622,12 @@ def build_app(
         authorization = request.headers.get("authorization", "")
         scheme, _, token = authorization.partition(" ")
         if scheme.casefold() != "bearer" or not tokens.validate(token):
+            logger.warning("calls rejected reason=invalid_or_expired_session_token")
             raise HTTPException(status_code=401, detail="Invalid or expired session token")
         form = await request.form()
         sdp = form.get("sdp")
         if not isinstance(sdp, str) or not sdp.strip():
+            logger.warning("calls rejected reason=missing_sdp")
             raise HTTPException(status_code=422, detail="sdp is required")
         webrtc_id = uuid.uuid4().hex
         voice_name = tokens.voice(token)
@@ -606,17 +635,31 @@ def build_app(
             raise HTTPException(status_code=401, detail="Invalid or expired session token")
         session_voices[webrtc_id] = voice_name
         body = Body(sdp=sdp, type="offer", webrtc_id=webrtc_id)
+        logger.info("calls offer started session=%s sdp_chars=%d", webrtc_id, len(sdp))
         try:
             answer = await stream.offer(body)
         except Exception as error:
             session_voices.pop(webrtc_id, None)
-            logger.exception("WebRTC offer negotiation failed")
+            logger.exception(
+                "calls offer failed session=%s error_type=%s",
+                webrtc_id,
+                type(error).__name__,
+            )
             raise HTTPException(
                 status_code=502,
                 detail="WebRTC offer negotiation failed",
             ) from error
         if not isinstance(answer, dict) or not isinstance(answer.get("sdp"), str):
-            raise HTTPException(status_code=502, detail="WebRTC negotiation returned an invalid answer")
+            logger.error("calls offer failed session=%s reason=invalid_answer", webrtc_id)
+            raise HTTPException(
+                status_code=502,
+                detail="WebRTC negotiation returned an invalid answer",
+            )
+        logger.info(
+            "calls offer completed session=%s answer_sdp_chars=%d",
+            webrtc_id,
+            len(answer["sdp"]),
+        )
         return Response(content=answer["sdp"], media_type="application/sdp")
 
     return app

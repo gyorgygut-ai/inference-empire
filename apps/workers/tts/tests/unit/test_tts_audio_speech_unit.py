@@ -237,9 +237,15 @@ def test_tts_stream_rejects_invalid_conditioning_before_response(monkeypatch):
 
 
 def test_tts_stream_primes_audio_before_sending_success_headers():
+    class FailedStream:
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            raise ValueError("model failed before first audio")
+
     def failed_stream(_request):
-        raise ValueError("model failed before first audio")
-        yield b"unreachable"
+        return FailedStream()
 
     app = build_app(
         generator=tts_generator_stub,
@@ -366,7 +372,7 @@ def test_stream_synthesize_yields_each_model_chunk_as_pcm16():
 
         def generate_stream(self, text, **kwargs):
             assert text == "hello streaming"
-            assert kwargs == {"chunk_size": 4}
+            assert kwargs == {"chunk_size": 1}
             yield AudioChunk(np.array([[0.25, -0.25]], dtype=np.float32)), None
             yield AudioChunk(np.array([[0.5]], dtype=np.float32)), None
 

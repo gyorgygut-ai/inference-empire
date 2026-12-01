@@ -33,7 +33,7 @@ MODELS = {
 MODEL_LOCK = threading.RLock()
 MODEL_STATE: Any | None = None
 SAMPLE_RATE = 24_000
-STREAM_CHUNK_SIZE = 4
+STREAM_CHUNK_SIZE = 1
 logger = logging.getLogger(__name__)
 STREAM_END = object()
 

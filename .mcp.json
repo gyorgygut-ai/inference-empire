@@ -2,7 +2,53 @@
   "mcpServers": {
     "maestro": {
       "command": "maestro",
-      "args": ["mcp"]
+      "args": [
+        "mcp"
+      ]
+    },
+    "AgentsRoom-Browser": {
+      "url": "http://127.0.0.1:61241/mcp/browser?AR_BROWSER_PROJECT_ID=proj-1796142982368-bpxc0o",
+      "type": "http",
+      "headers": {
+        "Authorization": "Bearer ${AGENTSROOM_MCP_SESSION}"
+      }
+    },
+    "AgentsRoom-Chrome": {
+      "url": "http://127.0.0.1:61241/mcp/chrome?AR_BROWSER_PROJECT_ID=proj-1796142982368-bpxc0o",
+      "type": "http",
+      "headers": {
+        "Authorization": "Bearer ${AGENTSROOM_MCP_SESSION}"
+      }
+    },
+    "AgentsRoom-Apps": {
+      "url": "http://127.0.0.1:61241/mcp/apps?AR_BROWSER_PROJECT_ID=proj-1796142982368-bpxc0o",
+      "type": "http",
+      "headers": {
+        "Authorization": "Bearer ${AGENTSROOM_MCP_SESSION}"
+      }
+    },
+    "AgentsRoom-MCP": {
+      "url": "http://127.0.0.1:61241/mcp/app?AR_PROJECT_ID=proj-1796142982368-bpxc0o&AR_PROJECT_PATH=%2FUsers%2Fgyorgygutai%2FProjects%2Fpersonal%2Finference-empire",
+      "type": "http",
+      "headers": {
+        "Authorization": "Bearer ${AGENTSROOM_MCP_SESSION}"
+      },
+      "timeout": 3600000
+    },
+    "AgentsRoom-Test-Runner": {
+      "url": "http://127.0.0.1:61241/mcp/test-runner?AR_BROWSER_PROJECT_ID=proj-1796142982368-bpxc0o&AR_PROJECT_PATH=%2FUsers%2Fgyorgygutai%2FProjects%2Fpersonal%2Finference-empire",
+      "type": "http",
+      "headers": {
+        "Authorization": "Bearer ${AGENTSROOM_MCP_SESSION}"
+      },
+      "timeout": 3600000
+    },
+    "AgentsRoom-QA-Tester": {
+      "url": "http://127.0.0.1:61241/mcp/qa-tester?AR_BROWSER_PROJECT_ID=proj-1796142982368-bpxc0o",
+      "type": "http",
+      "headers": {
+        "Authorization": "Bearer ${AGENTSROOM_MCP_SESSION}"
+      }
     }
   }
 }

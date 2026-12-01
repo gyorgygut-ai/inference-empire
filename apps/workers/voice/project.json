@@ -155,7 +155,7 @@
           "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_LLM_WORKER_PORT}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
           "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_WORKER_PORT}",
-          "VOICE_REFERENCES_DIR": "tests/fixtures"
+          "VOICE_REFERENCES_DIR": "references"
         },
         "command": "uv run --locked uvicorn",
         "args": "shared.worker_voice:build_app --factory --host 127.0.0.1 --port=\"$DEV_VOICE_WORKER_PORT\""
