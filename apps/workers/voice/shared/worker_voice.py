@@ -51,7 +51,12 @@ TURN_SPEECH_THRESHOLD = 0.1
 TURN_HEARTBEAT_SECONDS = 15
 TURN_SILENCE_ERROR_DURATION = 1.9
 TURN_ACTIVE_AUDIO_RMS_THRESHOLD = 0.005
-SYSTEM_MESSAGE = "You are a concise, helpful voice assistant."
+VOICE_RESPONSE_INSTRUCTIONS = (
+    "You are a real-time spoken voice assistant. Answer as if speaking aloud in a natural conversation. "
+    "Be concise: usually one to three short sentences. Do not use Markdown, headings, lists, tables, or emoji. "
+    "Answer the user's main question directly first. Ask at most one brief follow-up question, only when necessary."
+)
+SYSTEM_MESSAGE = VOICE_RESPONSE_INSTRUCTIONS
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
@@ -206,7 +211,7 @@ def resolve_voice(voice: str | None) -> ResolvedVoice:
         return ResolvedVoice(DEFAULT_VOICE, SYSTEM_MESSAGE)
     return ResolvedVoice(
         requested,
-        prompt,
+        f"{prompt}\n\n{VOICE_RESPONSE_INSTRUCTIONS}",
         conditioning,
         manifest["settings"],
     )

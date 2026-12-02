@@ -44,6 +44,12 @@ image = (
         "LLM_CHAT_COMPLETIONS_API_KEY": os.environ[
             "LLM_CHAT_COMPLETIONS_API_KEY"
         ],
+        "LLM_CHAT_COMPLETIONS_MODEL": os.environ[
+            "LLM_CHAT_COMPLETIONS_MODEL"
+        ],
+        "LLM_CHAT_COMPLETIONS_MAX_TOKENS": os.environ[
+            "LLM_CHAT_COMPLETIONS_MAX_TOKENS"
+        ],
         "TTS_AUDIO_SPEECH_API_URL": os.environ["TTS_AUDIO_SPEECH_API_URL"],
         "VOICE_WORKER_AUTH_TOKEN": os.environ[
             "VOICE_WORKER_AUTH_TOKEN"

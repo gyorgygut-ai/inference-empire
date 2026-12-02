@@ -31,6 +31,8 @@ TTS_TIMEOUT = httpx.Timeout(connect=2.0, read=120.0, write=2.0, pool=1.0)
 class InferenceEndpoint:
     url: str
     api_key: str
+    model: str = "configured"
+    max_tokens: int = 256
 
 
 class InferenceClient:
@@ -50,12 +52,23 @@ class InferenceClient:
 
     @classmethod
     def from_env(cls) -> InferenceClient:
-        def endpoint(name: str, url: str | None, api_key: str | None) -> InferenceEndpoint:
+        def endpoint(
+            name: str,
+            url: str | None,
+            api_key: str | None,
+            model: str = "configured",
+            max_tokens: int = 256,
+        ) -> InferenceEndpoint:
             resolved_url = (url or "").strip()
             resolved_key = (api_key or "").strip()
             if not resolved_url or not resolved_key:
                 raise RuntimeError(f"{name} endpoint URL and credential must be configured")
-            return InferenceEndpoint(url=resolved_url, api_key=resolved_key)
+            return InferenceEndpoint(
+                url=resolved_url,
+                api_key=resolved_key,
+                model=model,
+                max_tokens=max_tokens,
+            )
 
         return cls(
             stt=endpoint(
@@ -67,6 +80,8 @@ class InferenceClient:
                 "LLM Chat Completions",
                 os.environ.get("LLM_CHAT_COMPLETIONS_API_URL"),
                 os.environ.get("LLM_CHAT_COMPLETIONS_API_KEY"),
+                model=os.environ.get("LLM_CHAT_COMPLETIONS_MODEL", "configured"),
+                max_tokens=int(os.environ.get("LLM_CHAT_COMPLETIONS_MAX_TOKENS", "256")),
             ),
             tts=endpoint(
                 "TTS Audio Speech",
@@ -173,14 +188,12 @@ class InferenceClient:
         return text.strip()
 
     def complete(self, messages: list[dict[str, str]]) -> str:
+        payload = self._completion_payload(messages)
         response = self._post(
             self.llm,
             "/v1/chat/completions",
             timeout=LLM_TIMEOUT,
-            json={
-                "model": "configured",
-                "messages": messages,
-            },
+            json=payload,
         )
         try:
             content = response.json()["choices"][0]["message"]["content"]
@@ -198,6 +211,8 @@ class InferenceClient:
         started = time.monotonic()
         characters = 0
         logger.info("[voice-trace] trace_id=%s event=inference.request stage=llm endpoint=%s method=POST path=%s header_names=authorization,content-type authorization=present-redacted message_count=%d message_chars=%d content=redacted", TRACE_ID.get(), urlsplit(url).hostname, path, len(messages), sum(len(message.get("content", "")) for message in messages))
+        payload = self._completion_payload(messages)
+        payload["stream"] = True
         try:
             with httpx.Client(
                 timeout=LLM_TIMEOUT,
@@ -207,7 +222,7 @@ class InferenceClient:
                 with client.stream(
                     "POST",
                     url,
-                    json={"model": "configured", "messages": messages, "stream": True},
+                    json=payload,
                 ) as response:
                     logger.info(
                         "[voice-trace] trace_id=%s event=inference.response stage=llm status=%d content_type=%s elapsed_ms=%d response_body=redacted",
@@ -272,6 +287,22 @@ class InferenceClient:
                 round((time.monotonic() - started) * 1000),
             )
             raise RuntimeError("Inference endpoint request failed") from error
+
+    def _completion_payload(self, messages: list[dict[str, str]]) -> dict[str, object]:
+        payload: dict[str, object] = {
+            "model": self.llm.model,
+            "messages": messages,
+            "temperature": 0.7,
+        }
+        if self.llm.model == "openai/gpt-oss-20b":
+            payload.update(
+                max_completion_tokens=self.llm.max_tokens,
+                reasoning_effort="low",
+                include_reasoning=False,
+            )
+        else:
+            payload["max_tokens"] = self.llm.max_tokens
+        return payload
 
     def stream_speak(
         self,

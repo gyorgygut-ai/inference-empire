@@ -2,6 +2,14 @@
 
 Realtime voice worker. Client connects directly over WebRTC.
 
+## LLM provider
+
+- Call Groq's OpenAI-compatible Chat Completions endpoint directly; do not route through `worker-llm`.
+- Configure the API base URL, model ID, and output-token cap in the tracked root `.env` using the schemas package contracts.
+- Map root `SECRET_GROQ_API_KEY` to runtime `LLM_CHAT_COMPLETIONS_API_KEY`; never expose it to browser clients or log it.
+- Use `openai/gpt-oss-20b` with streaming, temperature `0.7`, low reasoning effort, hidden reasoning, and the configured completion-token cap.
+- Every default and persona system prompt must preserve the shared spoken-response instructions: concise natural speech, usually one to three short sentences, no Markdown/lists/tables/emoji, answer directly, and ask follow-up questions only when needed.
+
 ---
 
 ## SPECS

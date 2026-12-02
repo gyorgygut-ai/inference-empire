@@ -15,6 +15,7 @@ const parsedConfigSchema = runtimeConfigSchema.extend({
   DEV_LLM_WORKER_PORT: z.coerce.number().pipe(runtimeConfigSchema.shape.DEV_LLM_WORKER_PORT),
   DEV_TTS_STUB_PORT: z.coerce.number().pipe(runtimeConfigSchema.shape.DEV_TTS_STUB_PORT),
   DEV_TTS_WORKER_PORT: z.coerce.number().pipe(runtimeConfigSchema.shape.DEV_TTS_WORKER_PORT),
+  LLM_CHAT_COMPLETIONS_MAX_TOKENS: z.coerce.number().pipe(runtimeConfigSchema.shape.LLM_CHAT_COMPLETIONS_MAX_TOKENS),
   DEV_WEBRTC_WORKER_PORT: z.coerce.number().pipe(runtimeConfigSchema.shape.DEV_WEBRTC_WORKER_PORT),
   DEV_WEBRTC_BENCH_PORT: z.coerce.number().pipe(runtimeConfigSchema.shape.DEV_WEBRTC_BENCH_PORT),
 })

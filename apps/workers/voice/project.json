@@ -28,7 +28,10 @@
         { "env": "SECRET_BEAM_TOKEN" },
         { "env": "SECRET_VOICE_WORKER_AUTH_TOKEN" },
         { "env": "SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY" },
-        { "env": "SECRET_LLM_CHAT_COMPLETIONS_API_KEY" },
+        { "env": "SECRET_GROQ_API_KEY" },
+        { "env": "LLM_CHAT_COMPLETIONS_API_URL" },
+        { "env": "LLM_CHAT_COMPLETIONS_MODEL" },
+        { "env": "LLM_CHAT_COMPLETIONS_MAX_TOKENS" },
         { "env": "SECRET_TTS_AUDIO_SPEECH_API_KEY" }
       ],
       "outputs": [],
@@ -41,8 +44,10 @@
           "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "STT_AUDIO_TRANSCRIPTIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-stt)",
-          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
-          "LLM_CHAT_COMPLETIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-llm)",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
+          "LLM_CHAT_COMPLETIONS_API_URL": "${LLM_CHAT_COMPLETIONS_API_URL}",
+          "LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
+          "LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
           "TTS_AUDIO_SPEECH_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-tts)"
         },
@@ -52,7 +57,6 @@
       "dependsOn": [
         "prebuild",
         "worker-stt:deploy-beam",
-        "worker-llm:deploy-beam",
         "worker-tts:deploy-beam"
       ]
     },
@@ -114,15 +118,19 @@
       "options": {
         "cwd": "{workspaceRoot}",
         "env": {
-          "REAL_STT_AUDIO_TRANSCRIPTIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-stt)",
+          "REAL_STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
           "REAL_STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "STUB_STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
           "STUB_STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
-          "REAL_LLM_CHAT_COMPLETIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-llm)",
-          "REAL_LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
+          "REAL_LLM_CHAT_COMPLETIONS_API_URL": "${LLM_CHAT_COMPLETIONS_API_URL}",
+          "REAL_LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
+          "REAL_LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
+          "REAL_LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "STUB_LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_LLM_WORKER_PORT}",
           "STUB_LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
-          "REAL_TTS_AUDIO_SPEECH_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-tts)",
+          "STUB_LLM_CHAT_COMPLETIONS_MODEL": "configured",
+          "STUB_LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
+          "REAL_TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_STUB_PORT}",
           "REAL_TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
           "STUB_TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_STUB_PORT}",
           "STUB_TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}"
@@ -137,7 +145,6 @@
       "cache": false,
       "dependsOn": [
         { "projects": ["worker-stt"], "target": "dev-local", "waitFor": "ready" },
-        { "projects": ["worker-llm"], "target": "dev-local", "waitFor": "ready" },
         { "projects": ["worker-tts"], "target": "dev-local", "waitFor": "ready" }
       ],
       "readyWhen": {
@@ -150,8 +157,10 @@
           "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
-          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
-          "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_LLM_WORKER_PORT}",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
+          "LLM_CHAT_COMPLETIONS_API_URL": "${LLM_CHAT_COMPLETIONS_API_URL}",
+          "LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
+          "LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
           "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_WORKER_PORT}",
           "VOICE_REFERENCES_DIR": "references"
@@ -167,7 +176,6 @@
       "dependsOn": [
         "predev",
         "worker-stt:deploy-beam",
-        "worker-llm:deploy-beam",
         { "projects": ["worker-tts"], "target": "dev-local", "waitFor": "ready" }
       ],
       "readyWhen": {
@@ -180,8 +188,10 @@
           "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "STT_AUDIO_TRANSCRIPTIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-stt)",
-          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
-          "LLM_CHAT_COMPLETIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-llm)",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
+          "LLM_CHAT_COMPLETIONS_API_URL": "${LLM_CHAT_COMPLETIONS_API_URL}",
+          "LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
+          "LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
           "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_WORKER_PORT}",
           "VOICE_REFERENCES_DIR": "tests/fixtures"
@@ -212,6 +222,8 @@
           "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
           "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
           "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_LLM_WORKER_PORT}",
+          "LLM_CHAT_COMPLETIONS_MODEL": "configured",
+          "LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
           "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_STUB_PORT}",
           "VOICE_REFERENCES_DIR": "tests/fixtures"

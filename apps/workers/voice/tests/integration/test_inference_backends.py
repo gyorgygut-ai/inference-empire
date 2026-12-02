@@ -20,6 +20,8 @@ class Service:
     url: str
     token: str
     path: str
+    model: str = "configured"
+    max_tokens: int = 256
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,8 @@ BACKENDS = {
             os.environ["REAL_LLM_CHAT_COMPLETIONS_API_URL"].rstrip("/"),
             os.environ["REAL_LLM_CHAT_COMPLETIONS_API_KEY"],
             "/v1/chat/completions",
+            os.environ["REAL_LLM_CHAT_COMPLETIONS_MODEL"],
+            int(os.environ["REAL_LLM_CHAT_COMPLETIONS_MAX_TOKENS"]),
         ),
         tts=Service(
             os.environ["REAL_TTS_AUDIO_SPEECH_API_URL"].rstrip("/"),
@@ -77,6 +81,8 @@ def backend(request) -> Backend:
 
 @pytest.mark.parametrize("service_name", ["stt", "llm", "tts"])
 def test_dependency_health_is_ok(backend: Backend, service_name: str) -> None:
+    if service_name == "llm" and not backend.is_stub:
+        pytest.skip("Groq does not expose a worker-style health endpoint")
     service = getattr(backend, service_name)
     response = httpx.get(f"{service.url}/health", timeout=10)
 
@@ -102,7 +108,7 @@ def test_dependency_rejects_invalid_bearer_token(
             f"{service.url}{service.path}",
             headers={"Authorization": "Bearer invalid"},
             json={
-                "model": "configured",
+                "model": service.model,
                 "messages": [{"role": "user", "content": "test"}],
             },
             timeout=15,
@@ -144,13 +150,23 @@ def test_stt_transcribes_fixture_audio(backend: Backend) -> None:
 
 
 def test_llm_returns_completion_for_transcript(backend: Backend) -> None:
+    payload = {
+        "model": backend.llm.model,
+        "messages": [{"role": "user", "content": "Fixture transcript"}],
+        "temperature": 0.7,
+    }
+    if backend.llm.model == "openai/gpt-oss-20b":
+        payload.update(
+            max_completion_tokens=backend.llm.max_tokens,
+            reasoning_effort="low",
+            include_reasoning=False,
+        )
+    else:
+        payload["max_tokens"] = backend.llm.max_tokens
     response = httpx.post(
         f"{backend.llm.url}{backend.llm.path}",
         headers={"Authorization": f"Bearer {backend.llm.token}"},
-        json={
-            "model": "configured",
-            "messages": [{"role": "user", "content": "Fixture transcript"}],
-        },
+        json=payload,
         timeout=120,
     )
 
@@ -193,7 +209,7 @@ def test_tts_returns_non_silent_24khz_wav(backend: Backend) -> None:
 
 def _stub_request_counts(backend: Backend) -> dict[str, int]:
     counts = {}
-    for name in ("stt", "llm", "tts"):
+    for name in ("stt", "tts"):
         service = getattr(backend, name)
         response = httpx.get(f"{service.url}/__test__/metrics", timeout=10)
         assert response.status_code == 200, response.text
@@ -202,7 +218,7 @@ def _stub_request_counts(backend: Backend) -> dict[str, int]:
 
 
 def _reset_stub_request_counts(backend: Backend) -> None:
-    for name in ("stt", "llm", "tts"):
+    for name in ("stt", "tts"):
         service = getattr(backend, name)
         response = httpx.post(f"{service.url}/__test__/reset", timeout=10)
         assert response.status_code == 200, response.text
@@ -211,7 +227,12 @@ def _reset_stub_request_counts(backend: Backend) -> None:
 def test_voice_pipeline_runs_stt_llm_tts_for_backend(backend: Backend) -> None:
     client = InferenceClient(
         stt=InferenceEndpoint(backend.stt.url, backend.stt.token),
-        llm=InferenceEndpoint(backend.llm.url, backend.llm.token),
+        llm=InferenceEndpoint(
+            backend.llm.url,
+            backend.llm.token,
+            backend.llm.model,
+            backend.llm.max_tokens,
+        ),
         tts=InferenceEndpoint(backend.tts.url, backend.tts.token),
     )
 

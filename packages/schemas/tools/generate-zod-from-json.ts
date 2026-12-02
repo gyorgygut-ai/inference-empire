@@ -9,7 +9,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const readVoiceCatalog = (source: Record<string, unknown>) => {
-  if (source['x-voice-catalog'] === undefined) return undefined
+  if (source['x-voice-catalog'] === undefined) {
+    return undefined
+  }
 
   const definitions = source.$defs
   if (!isRecord(definitions) || !isRecord(definitions.AvailabilityTarget)) {
@@ -41,14 +43,18 @@ const readVoiceCatalog = (source: Record<string, unknown>) => {
   })
 
   const ids = entries.map((entry) => entry.id)
-  if (new Set(ids).size !== ids.length) throw new Error('x-voice-catalog IDs must be unique')
+  if (new Set(ids).size !== ids.length) {
+    throw new Error('x-voice-catalog IDs must be unique')
+  }
 
   return { targets, entries, ids }
 }
 
 async function generate(schemaPath: string, outPath: string) {
   const source: unknown = JSON.parse(readFileSync(schemaPath, 'utf8'))
-  if (!isRecord(source)) throw new Error('schema source must be an object')
+  if (!isRecord(source)) {
+    throw new Error('schema source must be an object')
+  }
   const voiceCatalog = readVoiceCatalog(source)
   const schemaSource = { ...source }
   delete schemaSource['x-voice-catalog']

@@ -17,6 +17,7 @@ from shared.inference_client import InferenceClient, InferenceEndpoint
 from shared.worker_voice import (
     MAX_HISTORY_MESSAGES,
     SAMPLE_RATE,
+    SYSTEM_MESSAGE,
     TURN_AUDIO_CHUNK_DURATION,
     TURN_SILENCE_ERROR_DURATION,
     SessionTokens,
@@ -290,7 +291,10 @@ def test_reference_voice_is_resolved_from_persona_assets(worker, monkeypatch, tm
     monkeypatch.setattr(worker_voice, "REFERENCE_VOICES_DIR", tmp_path)
 
     assert worker_voice.resolve_voice("GUT") == worker_voice.ResolvedVoice(
-        "GUT", "Use the GUT persona.", conditioning, {"exaggeration": 0.3}
+        "GUT",
+        f"Use the GUT persona.\n\n{worker_voice.VOICE_RESPONSE_INSTRUCTIONS}",
+        conditioning,
+        {"exaggeration": 0.3},
     )
 
 
@@ -299,7 +303,7 @@ def test_missing_reference_voice_falls_back_to_alloy(worker, monkeypatch, tmp_pa
 
     monkeypatch.setattr(worker_voice, "REFERENCE_VOICES_DIR", tmp_path)
     assert worker_voice.resolve_voice("GUT") == worker_voice.ResolvedVoice(
-        "alloy", "You are a concise, helpful voice assistant."
+        "alloy", worker_voice.VOICE_RESPONSE_INSTRUCTIONS
     )
 
 
@@ -327,6 +331,8 @@ def test_contract_voices_match_reference_assets():
             (persona_dir / filename).is_file()
             for filename in ("conditioning.pt", "manifest.json", "voice-prompt.md")
         )
+        resolved = worker_voice.resolve_voice(voice["id"])
+        assert worker_voice.VOICE_RESPONSE_INSTRUCTIONS in resolved.system_message
 
 
 def test_run_turn_forwards_selected_reference_to_tts(worker, monkeypatch, tmp_path):
@@ -453,7 +459,7 @@ def test_build_app_handler_audio_history_failure_and_cleanup(worker):
 
     app.state.stream.clean_up("session-a")
     assert app.state.histories.get("session-a") == [
-        {"role": "system", "content": "You are a concise, helpful voice assistant."}
+        {"role": "system", "content": SYSTEM_MESSAGE}
     ]
 
 
@@ -709,7 +715,9 @@ def test_inference_client_sends_history_to_llm():
             json={"choices": [{"message": {"content": "fixture reply"}}]},
         )
 
-    endpoint = InferenceEndpoint("https://worker.example", "test-key")
+    endpoint = InferenceEndpoint(
+        "https://api.groq.com/openai", "test-key", "openai/gpt-oss-20b", 256
+    )
     client = InferenceClient(
         endpoint, endpoint, endpoint, transport=httpx.MockTransport(respond)
     )
@@ -721,6 +729,32 @@ def test_inference_client_sends_history_to_llm():
 
     assert client.complete(history) == "fixture reply"
     assert json.loads(requests[0].content)["messages"] == history
+    assert json.loads(requests[0].content) == {
+        "model": "openai/gpt-oss-20b",
+        "messages": history,
+        "temperature": 0.7,
+        "max_completion_tokens": 256,
+        "reasoning_effort": "low",
+        "include_reasoning": False,
+    }
+    assert str(requests[0].url) == "https://api.groq.com/openai/v1/chat/completions"
+
+
+def test_inference_client_reads_groq_settings_from_environment(monkeypatch):
+    monkeypatch.setenv("STT_AUDIO_TRANSCRIPTIONS_API_URL", "https://stt.example")
+    monkeypatch.setenv("STT_AUDIO_TRANSCRIPTIONS_API_KEY", "stt-key")
+    monkeypatch.setenv("LLM_CHAT_COMPLETIONS_API_URL", "https://api.groq.com/openai")
+    monkeypatch.setenv("LLM_CHAT_COMPLETIONS_API_KEY", "groq-key")
+    monkeypatch.setenv("LLM_CHAT_COMPLETIONS_MODEL", "openai/gpt-oss-20b")
+    monkeypatch.setenv("LLM_CHAT_COMPLETIONS_MAX_TOKENS", "256")
+    monkeypatch.setenv("TTS_AUDIO_SPEECH_API_URL", "https://tts.example")
+    monkeypatch.setenv("TTS_AUDIO_SPEECH_API_KEY", "tts-key")
+
+    client = InferenceClient.from_env()
+
+    assert client.llm == InferenceEndpoint(
+        "https://api.groq.com/openai", "groq-key", "openai/gpt-oss-20b", 256
+    )
 
 
 def test_inference_client_streams_llm_content_events():
@@ -738,7 +772,9 @@ def test_inference_client_streams_llm_content_events():
             ),
         )
 
-    endpoint = InferenceEndpoint("https://worker.example", "test-key")
+    endpoint = InferenceEndpoint(
+        "https://api.groq.com/openai", "test-key", "openai/gpt-oss-20b", 256
+    )
     client = InferenceClient(
         endpoint, endpoint, endpoint, transport=httpx.MockTransport(respond)
     )
@@ -747,9 +783,15 @@ def test_inference_client_streams_llm_content_events():
         "first ",
         "sentence.",
     ]
-    assert requests[0].url.path == "/v1/chat/completions"
+    assert requests[0].url.path == "/openai/v1/chat/completions"
     assert requests[0].headers["authorization"] == "Bearer test-key"
-    assert json.loads(requests[0].content)["stream"] is True
+    payload = json.loads(requests[0].content)
+    assert payload["stream"] is True
+    assert payload["model"] == "openai/gpt-oss-20b"
+    assert payload["temperature"] == 0.7
+    assert payload["max_completion_tokens"] == 256
+    assert payload["reasoning_effort"] == "low"
+    assert payload["include_reasoning"] is False
 
 
 def test_inference_client_streams_with_tts_read_timeout():

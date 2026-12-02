@@ -33,7 +33,9 @@ export const AdjacentChoicePicker = <const TOptions extends readonly ChoiceOptio
 ) => {
   const generatedId = useId()
 
-  if (options.length === 0) return null
+  if (options.length === 0) {
+    return null
+  }
 
   const groupName = name ?? `${generatedId}-choices`
   const ids = new Map(
@@ -57,7 +59,9 @@ export const AdjacentChoicePicker = <const TOptions extends readonly ChoiceOptio
           const previousId = ids.get(previousOption.id)
           const nextId = ids.get(nextOption.id)
 
-          if (!optionId || !previousId || !nextId) return null
+          if (!optionId || !previousId || !nextId) {
+            return null
+          }
 
           return (
             <div
