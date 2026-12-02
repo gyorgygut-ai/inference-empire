@@ -1,0 +1,8 @@
+{
+  "title": "Api",
+  "type": "object",
+  "required": ["SECRET_GROQ_API_KEY"],
+  "properties": {
+    "SECRET_GROQ_API_KEY": { "type": "string", "minLength": 32 }
+  }
+}

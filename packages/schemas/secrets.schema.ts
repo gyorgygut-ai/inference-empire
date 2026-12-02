@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { api as r2Schema } from './env/r2.schema'
 import { api as huggingfaceSchema } from './env/huggingface.schema'
+import { api as groqSchema } from './env/groq.schema'
 import { api as beamSchema } from './env/beam.schema'
 import { api as modalSchema } from './env/modal.schema'
 import { api as runpodSchema } from './env/runpod.schema'
@@ -10,6 +11,7 @@ import { faceValueSchema, voiceChatSchema } from './env/vercelApps.schema'
 export const secretsSchema = z.object({
   ...r2Schema.shape,
   ...huggingfaceSchema.shape,
+  ...groqSchema.shape,
   ...beamSchema.shape,
   ...modalSchema.shape,
   ...runpodSchema.shape,
@@ -21,12 +23,14 @@ export const secretsSchema = z.object({
 export const devSecretsSchema = z.object({
   ...r2Schema.shape,
   ...huggingfaceSchema.shape,
+  ...groqSchema.shape,
   ...beamSchema.shape,
 })
 
 export const deploySecretsSchema = z.object({
   ...r2Schema.shape,
   ...huggingfaceSchema.shape,
+  ...groqSchema.shape,
   ...beamSchema.shape,
   ...modalSchema.shape,
   ...runpodSchema.shape,
