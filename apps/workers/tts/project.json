@@ -36,7 +36,7 @@
       "executor": "dotenvx:run-commands",
       "continuous": true,
       "cache": false,
-      "dependsOn": ["prebuild", "predev-local"],
+      "dependsOn": ["prebuild"],
       "readyWhen": { "url": "http://127.0.0.1:{env.DEV_TTS_WORKER_PORT}/health" },
       "options": {
         "cwd": "{projectRoot}",

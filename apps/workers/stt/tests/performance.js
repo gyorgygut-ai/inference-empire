@@ -50,12 +50,13 @@ export default function () {
 
 export function handleSummary(data) {
   const value = data.metrics.http_req_duration.values[percentile]
-  const isItBareMinimum = value <= budget.minimum
-  const isItAwesome = value <= budget.awesome
+  const wasMeasured = data.metrics.checks?.values?.rate === 1 && Number.isFinite(value)
+  const isItBareMinimum = wasMeasured && value <= budget.minimum
+  const isItAwesome = wasMeasured && value <= budget.awesome
 
   return {
     stdout: [
-      `${project}.${metric}.value=${value.toFixed(2)}ms`,
+      `${project}.${metric}.value=${wasMeasured ? `${value.toFixed(2)}ms` : 'not measured ❌'}`,
       `${project}.${metric}.budget.minimum.value=${budget.minimum}ms ${isItBareMinimum ? '✅' : '❌'}`,
       `${project}.${metric}.budget.awesome.value=${budget.awesome}ms ${isItAwesome ? '✅' : '❌'}`,
     ].join('\n') + '\n',

@@ -136,7 +136,6 @@
       "continuous": true,
       "cache": false,
       "dependsOn": [
-        "predev",
         { "projects": ["worker-stt"], "target": "dev-local", "waitFor": "ready" },
         { "projects": ["worker-llm"], "target": "dev-local", "waitFor": "ready" },
         { "projects": ["worker-tts"], "target": "dev-local", "waitFor": "ready" }

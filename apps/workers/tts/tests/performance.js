@@ -35,7 +35,9 @@ export default function () {
       },
     },
   )
-  timeToFirstOutput.add(response.timings.waiting)
+  if (response.status === 200 && response.body.length > 0) {
+    timeToFirstOutput.add(response.timings.waiting)
+  }
 
   check(response, {
     'speech request returns HTTP 200': (result) => result.status === 200,
@@ -47,13 +49,14 @@ export default function () {
 }
 
 export function handleSummary(data) {
-  const value = data.metrics.time_to_first_output.values[percentile]
-  const isItBareMinimum = value <= budget.minimum
-  const isItAwesome = value <= budget.awesome
+  const value = data.metrics.time_to_first_output?.values?.[percentile]
+  const wasMeasured = data.metrics.checks?.values?.rate === 1 && Number.isFinite(value)
+  const isItBareMinimum = wasMeasured && value <= budget.minimum
+  const isItAwesome = wasMeasured && value <= budget.awesome
 
   return {
     stdout: [
-      `${project}.${metric}.value=${value.toFixed(2)}ms`,
+      `${project}.${metric}.value=${wasMeasured ? `${value.toFixed(2)}ms` : 'not measured ❌'}`,
       `${project}.${metric}.budget.minimum.value=${budget.minimum}ms ${isItBareMinimum ? '✅' : '❌'}`,
       `${project}.${metric}.budget.awesome.value=${budget.awesome}ms ${isItAwesome ? '✅' : '❌'}`,
     ].join('\n') + '\n',
