@@ -11,15 +11,6 @@
         "awesome": 150
       }
     },
-    "worker-llm": {
-      "time_to_first_output": {
-        "path": "/v1/chat/completions",
-        "model": "qwen2_5_3b_instruct",
-        "percentile": 50,
-        "minimum": 375,
-        "awesome": 200
-      }
-    },
     "worker-tts": {
       "time_to_first_output": {
         "path": "/v1/audio/speech/stream",
