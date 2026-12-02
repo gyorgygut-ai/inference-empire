@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import base64
+import contextvars
+import io
 import json
 import logging
 import os
 import time
+import wave
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
@@ -17,6 +20,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
+TRACE_ID: contextvars.ContextVar[str] = contextvars.ContextVar("voice_trace_id", default="-")
 
 INFERENCE_TIMEOUT = httpx.Timeout(connect=2.0, read=120.0, write=2.0, pool=1.0)
 LLM_TIMEOUT = httpx.Timeout(connect=2.0, read=120.0, write=2.0, pool=1.0)
@@ -88,21 +92,25 @@ class InferenceClient:
         }.get(path, "inference")
         started = time.monotonic()
         logger.info(
-            "inference request started stage=%s endpoint=%s",
+            "[voice-trace] trace_id=%s event=inference.request stage=%s endpoint=%s method=POST path=%s header_names=authorization,content-type authorization=present-redacted",
+            TRACE_ID.get(),
             stage,
             urlsplit(url).hostname,
+            path,
         )
         try:
             with httpx.Client(
                 timeout=self.timeout if timeout is None else timeout,
                 transport=self.transport,
-                headers={"Authorization": f"Bearer {endpoint.api_key}"},
+                headers={"Authorization": f"Bearer {endpoint.api_key}", "X-Voice-Trace-Id": TRACE_ID.get()},
             ) as client:
                 response = client.post(url, **kwargs)
                 logger.info(
-                    "inference response stage=%s status=%d elapsed_ms=%d",
+                    "[voice-trace] trace_id=%s event=inference.response stage=%s status=%d content_type=%s elapsed_ms=%d response_body=not_logged",
+                    TRACE_ID.get(),
                     stage,
                     response.status_code,
+                    response.headers.get("content-type", "unknown"),
                     round((time.monotonic() - started) * 1000),
                 )
                 response.raise_for_status()
@@ -117,7 +125,8 @@ class InferenceClient:
             raise RuntimeError("Inference endpoint timed out") from error
         except httpx.HTTPStatusError as error:
             logger.error(
-                "inference request rejected stage=%s status=%d elapsed_ms=%d",
+                "[voice-trace] trace_id=%s event=inference.rejected stage=%s status=%d response_body=not_logged elapsed_ms=%d",
+                TRACE_ID.get(),
                 stage,
                 error.response.status_code,
                 round((time.monotonic() - started) * 1000),
@@ -136,6 +145,18 @@ class InferenceClient:
             raise RuntimeError("Inference endpoint request failed") from error
 
     def transcribe(self, audio: bytes, filename: str) -> str:
+        try:
+            with wave.open(io.BytesIO(audio), "rb") as wav:
+                frame_count = wav.getnframes()
+                frame_rate = wav.getframerate()
+                frames = wav.readframes(frame_count)
+                pcm = np.frombuffer(frames, dtype="<i2") if wav.getsampwidth() == 2 else np.array([], dtype=np.int16)
+                audio_rms = float(np.sqrt(np.mean(np.square(pcm.astype(np.float64) / 32768.0)))) if pcm.size else 0.0
+                audio_duration = frame_count / frame_rate if frame_rate else 0.0
+                sample_rate, channels = frame_rate, wav.getnchannels()
+        except (wave.Error, EOFError):
+            sample_rate, channels, audio_duration, audio_rms = 0, 0, 0.0, 0.0
+        logger.info("[voice-trace] trace_id=%s event=inference.request-payload stage=stt header_names=model,response_format,file content_type=audio/wav bytes=%d sample_rate=%d channels=%d duration_seconds=%.3f rms=%.6f audio=redacted", TRACE_ID.get(), len(audio), sample_rate, channels, audio_duration, audio_rms)
         response = self._post(
             self.stt,
             "/v1/audio/transcriptions",
@@ -148,6 +169,7 @@ class InferenceClient:
             raise RuntimeError("Audio Transcriptions returned an invalid response") from error
         if not isinstance(text, str) or not text.strip():
             raise RuntimeError("Audio Transcriptions returned an empty transcript")
+        logger.info("[voice-trace] trace_id=%s event=inference.response-payload stage=stt transcript_chars=%d transcript=redacted", TRACE_ID.get(), len(text.strip()))
         return text.strip()
 
     def complete(self, messages: list[dict[str, str]]) -> str:
@@ -175,12 +197,12 @@ class InferenceClient:
             url += path
         started = time.monotonic()
         characters = 0
-        logger.info("inference request started stage=llm endpoint=%s", urlsplit(url).hostname)
+        logger.info("[voice-trace] trace_id=%s event=inference.request stage=llm endpoint=%s method=POST path=%s header_names=authorization,content-type authorization=present-redacted message_count=%d message_chars=%d content=redacted", TRACE_ID.get(), urlsplit(url).hostname, path, len(messages), sum(len(message.get("content", "")) for message in messages))
         try:
             with httpx.Client(
                 timeout=LLM_TIMEOUT,
                 transport=self.transport,
-                headers={"Authorization": f"Bearer {self.llm.api_key}"},
+                headers={"Authorization": f"Bearer {self.llm.api_key}", "X-Voice-Trace-Id": TRACE_ID.get()},
             ) as client:
                 with client.stream(
                     "POST",
@@ -188,8 +210,10 @@ class InferenceClient:
                     json={"model": "configured", "messages": messages, "stream": True},
                 ) as response:
                     logger.info(
-                        "inference response stage=llm status=%d elapsed_ms=%d",
+                        "[voice-trace] trace_id=%s event=inference.response stage=llm status=%d content_type=%s elapsed_ms=%d response_body=redacted",
+                        TRACE_ID.get(),
                         response.status_code,
+                        response.headers.get("content-type", "unknown"),
                         round((time.monotonic() - started) * 1000),
                     )
                     response.raise_for_status()
@@ -199,7 +223,8 @@ class InferenceClient:
                         data = line[5:].strip()
                         if data == "[DONE]":
                             logger.info(
-                                "inference stream completed stage=llm chars=%d elapsed_ms=%d",
+                                "[voice-trace] trace_id=%s event=inference.stream-completed stage=llm chars=%d elapsed_ms=%d content=redacted",
+                                TRACE_ID.get(),
                                 characters,
                                 round((time.monotonic() - started) * 1000),
                             )
@@ -267,57 +292,59 @@ class InferenceClient:
             )
             request["settings"] = settings or {}
         url = self.tts.url.rstrip("/")
-        path = "/v1/audio/speech/stream"
+        path = "/v1/audio/speech"
         if not url.endswith(path):
             url += path
         started = time.monotonic()
-        chunks = 0
-        samples_count = 0
-        logger.info("inference request started stage=tts endpoint=%s", urlsplit(url).hostname)
+        logger.info("[voice-trace] trace_id=%s event=inference.request stage=tts endpoint=%s method=POST path=%s header_names=authorization,content-type authorization=present-redacted voice=%s input_chars=%d conditioning_present=%s conditioning_bytes=%d settings_keys=%s input=redacted", TRACE_ID.get(), urlsplit(url).hostname, path, voice, len(text), conditioning is not None, len(conditioning or b""), sorted((settings or {}).keys()))
         try:
             with httpx.Client(
                 timeout=TTS_TIMEOUT,
                 transport=self.transport,
-                headers={"Authorization": f"Bearer {self.tts.api_key}"},
+                headers={"Authorization": f"Bearer {self.tts.api_key}", "X-Voice-Trace-Id": TRACE_ID.get()},
             ) as client:
-                with client.stream("POST", url, json=request) as response:
-                    logger.info(
-                        "inference response stage=tts status=%d elapsed_ms=%d",
-                        response.status_code,
-                        round((time.monotonic() - started) * 1000),
-                    )
-                    response.raise_for_status()
-                    try:
-                        sample_rate = int(response.headers["x-sample-rate"])
-                    except (KeyError, ValueError) as error:
-                        raise RuntimeError(
-                            "Audio Speech stream returned an invalid sample rate"
-                        ) from error
-                    if sample_rate != 24_000:
-                        raise RuntimeError(
-                            "Audio Speech stream returned an unsupported sample rate"
-                        )
-                    pending = bytearray()
-                    for data in response.iter_bytes():
-                        pending.extend(data)
-                        complete_bytes = len(pending) & ~1
-                        if complete_bytes:
-                            samples = bytes(pending[:complete_bytes])
-                            del pending[:complete_bytes]
-                            decoded = np.frombuffer(samples, dtype="<i2").copy()
-                            chunks += 1
-                            samples_count += len(decoded)
-                            yield decoded
-                    if pending:
-                        raise RuntimeError(
-                            "Audio Speech stream ended with an incomplete PCM sample"
-                        )
-                    logger.info(
-                        "inference stream completed stage=tts chunks=%d samples=%d elapsed_ms=%d",
-                        chunks,
-                        samples_count,
-                        round((time.monotonic() - started) * 1000),
-                    )
+                response = client.post(url, json=request)
+                logger.info(
+                    "[voice-trace] trace_id=%s event=inference.response stage=tts status=%d content_type=%s elapsed_ms=%d response_body=audio-redacted",
+                    TRACE_ID.get(),
+                    response.status_code,
+                    response.headers.get("content-type", "unknown"),
+                    round((time.monotonic() - started) * 1000),
+                )
+                response.raise_for_status()
+                output = response.json()
+                if (
+                    output.get("format") != "wav"
+                    or output.get("sample_rate") != 24_000
+                    or not isinstance(output.get("audio_base64"), str)
+                ):
+                    raise RuntimeError("Audio Speech returned invalid WAV metadata")
+                try:
+                    audio = base64.b64decode(output["audio_base64"], validate=True)
+                    with wave.open(io.BytesIO(audio), "rb") as wav:
+                        if (
+                            wav.getframerate() != 24_000
+                            or wav.getnchannels() != 1
+                            or wav.getsampwidth() != 2
+                        ):
+                            raise RuntimeError(
+                                "Audio Speech returned unsupported WAV metadata"
+                            )
+                        pcm = wav.readframes(wav.getnframes())
+                except (ValueError, wave.Error, EOFError) as error:
+                    raise RuntimeError("Audio Speech returned invalid WAV audio") from error
+                if not pcm:
+                    raise RuntimeError("Audio Speech returned empty audio")
+                samples = np.frombuffer(pcm, dtype="<i2").copy()
+                logger.info(
+                    "[voice-trace] trace_id=%s event=inference.response-payload stage=tts format=wav sample_rate=24000 channels=1 samples=%d duration_seconds=%.3f rms=%.6f audio=redacted elapsed_ms=%d",
+                    TRACE_ID.get(),
+                    len(samples),
+                    len(samples) / 24_000,
+                    float(np.sqrt(np.mean(np.square(samples.astype(np.float64) / 32768.0)))),
+                    round((time.monotonic() - started) * 1000),
+                )
+                yield samples
         except httpx.TimeoutException as error:
             logger.exception(
                 "inference stream timed out stage=tts elapsed_ms=%d",

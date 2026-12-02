@@ -1,0 +1,56 @@
+diff --git a/node_modules/@tanstack/ai-react/dist/esm/realtime-types.d.ts b/node_modules/@tanstack/ai-react/dist/esm/realtime-types.d.ts
+index e547b9c..78a74a4 100644
+--- a/node_modules/@tanstack/ai-react/dist/esm/realtime-types.d.ts
++++ b/node_modules/@tanstack/ai-react/dist/esm/realtime-types.d.ts
+@@ -8,6 +8,8 @@ export interface UseRealtimeChatOptions {
+      * Called on connect and when token needs refresh.
+      */
+     getToken: () => Promise<RealtimeToken>;
++    /** Automatically fetch replacement tokens before expiry (default: true). Disable when the provider token only authorizes initial connection setup. */
++    autoRefreshToken?: boolean;
+     /**
+      * The realtime adapter to use (e.g., openaiRealtime())
+      */
+diff --git a/node_modules/@tanstack/ai-react/dist/esm/use-realtime-chat.js b/node_modules/@tanstack/ai-react/dist/esm/use-realtime-chat.js
+index 143f62b..d432ca3 100644
+--- a/node_modules/@tanstack/ai-react/dist/esm/use-realtime-chat.js
++++ b/node_modules/@tanstack/ai-react/dist/esm/use-realtime-chat.js
+@@ -55,6 +55,7 @@ function useRealtimeChat(options) {
+ 		clientRef.current = new RealtimeClient({
+ 			getToken: initial.getToken,
+ 			adapter: initial.adapter,
++			...(initial.autoRefreshToken !== void 0 && { autoRefreshToken: initial.autoRefreshToken }),
+ 			...initial.tools !== void 0 && { tools: initial.tools },
+ 			...initial.instructions !== void 0 && { instructions: initial.instructions },
+ 			...initial.voice !== void 0 && { voice: initial.voice },
+diff --git a/node_modules/@tanstack/ai-react/src/realtime-types.ts b/node_modules/@tanstack/ai-react/src/realtime-types.ts
+index facda59..5eb54dd 100644
+--- a/node_modules/@tanstack/ai-react/src/realtime-types.ts
++++ b/node_modules/@tanstack/ai-react/src/realtime-types.ts
+@@ -19,6 +19,12 @@ export interface UseRealtimeChatOptions {
+    */
+   getToken: () => Promise<RealtimeToken>
+ 
++  /**
++   * Automatically fetch replacement tokens before expiry (default: true).
++   * Disable when the provider token only authorizes initial connection setup.
++   */
++  autoRefreshToken?: boolean
++
+   /**
+    * The realtime adapter to use (e.g., openaiRealtime())
+    */
+diff --git a/node_modules/@tanstack/ai-react/src/use-realtime-chat.ts b/node_modules/@tanstack/ai-react/src/use-realtime-chat.ts
+index 9646765..d13908a 100644
+--- a/node_modules/@tanstack/ai-react/src/use-realtime-chat.ts
++++ b/node_modules/@tanstack/ai-react/src/use-realtime-chat.ts
+@@ -79,6 +79,9 @@ export function useRealtimeChat(
+     clientRef.current = new RealtimeClient({
+       getToken: initial.getToken,
+       adapter: initial.adapter,
++      ...(initial.autoRefreshToken !== undefined && {
++        autoRefreshToken: initial.autoRefreshToken,
++      }),
+       ...(initial.tools !== undefined && { tools: initial.tools }),
+       ...(initial.instructions !== undefined && {
+         instructions: initial.instructions,

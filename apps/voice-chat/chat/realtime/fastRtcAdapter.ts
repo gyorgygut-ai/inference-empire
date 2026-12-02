@@ -9,6 +9,11 @@ import {
 import type { VoiceId } from "@/dist/voice.schema"
 
 const emptyAudioData = () => new Uint8Array(0)
+const traceIdsByToken = new WeakMap<RealtimeToken, string>()
+
+const trace = (traceId: string, event: string, details: Record<string, unknown> = {}) => {
+  console.info("[voice-trace]", JSON.stringify({ traceId, event, ...details }))
+}
 
 const audioVisualization: AudioVisualization = {
   inputLevel: 0,
@@ -121,20 +126,55 @@ const waitForIceGathering = (peer: RTCPeerConnection) =>
     peer.addEventListener("connectionstatechange", onStateChange)
   })
 
-export const postFastRtcOffer = async (workerUrl: string, token: string, sdp: string) => {
+export const postFastRtcOffer = async (
+  workerUrl: string,
+  token: string,
+  sdp: string,
+  traceId = crypto.randomUUID(),
+) => {
   const form = new FormData()
   form.set("sdp", sdp)
 
-  const response = await fetch(`${workerUrl.replace(/\/$/, "")}/v1/realtime/calls`, {
+  const url = `${workerUrl.replace(/\/$/, "")}/v1/realtime/calls`
+  const startedAt = performance.now()
+  trace(traceId, "rtc.offer.request", {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: form,
-    cache: "no-store",
-    signal: AbortSignal.timeout(45_000),
+    path: "/v1/realtime/calls",
+    headerNames: ["authorization", "content-type", "x-voice-trace-id"],
+    authorization: "present; value redacted",
+    contentType: "multipart/form-data",
+    formFields: ["sdp"],
+    sdpCharacters: sdp.length,
   })
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "X-Voice-Trace-Id": traceId,
+      },
+      body: form,
+      cache: "no-store",
+      signal: AbortSignal.timeout(45_000),
+    })
+  } catch (error) {
+    trace(traceId, "rtc.offer.network-failure", {
+      errorName: error instanceof Error ? error.name : "unknown",
+      elapsedMs: Math.round(performance.now() - startedAt),
+    })
+    throw error
+  }
 
+  trace(traceId, "rtc.offer.response", {
+    status: response.status,
+    contentType: response.headers.get("content-type"),
+    elapsedMs: Math.round(performance.now() - startedAt),
+    body: "SDP response value redacted",
+  })
   if (!response.ok) throw new Error("Voice worker rejected the WebRTC offer")
   const answer = await response.text()
+  trace(traceId, "rtc.offer.answer", { answerCharacters: answer.length })
   if (!answer.trim()) throw new Error("Voice worker returned an empty WebRTC answer")
   return answer
 }
@@ -143,22 +183,64 @@ const connectFastRtc = async (
   workerUrl: string,
   token: string,
   rtcConfiguration: RTCConfiguration,
+  traceId: string,
 ) => {
   if (!workerUrl) throw new Error("Voice worker URL is not configured")
 
+  trace(traceId, "rtc.peer.create", {
+    iceServerCount: rtcConfiguration.iceServers?.length ?? 0,
+    iceTransportPolicy: rtcConfiguration.iceTransportPolicy ?? "all",
+  })
   const peer = new RTCPeerConnection(rtcConfiguration)
   const audioTransceiver = peer.addTransceiver("audio", { direction: "sendrecv" })
   const dataChannel = peer.createDataChannel("text")
   const audio = document.createElement("audio")
   audio.autoplay = true
+  let statsTimer: number | undefined
 
   try {
-    peer.addEventListener("track", ({ streams }) => {
+    peer.addEventListener("track", ({ streams, track }) => {
+      trace(traceId, "rtc.remote-track", {
+        kind: track.kind,
+        readyState: track.readyState,
+        muted: track.muted,
+        streamCount: streams.length,
+      })
       const [stream] = streams
       if (!stream) return
       audio.srcObject = stream
-      void audio.play().catch(() => undefined)
+      void audio.play().then(
+        () => trace(traceId, "audio.play.resolved", {
+          paused: audio.paused,
+          muted: audio.muted,
+          volume: audio.volume,
+          readyState: audio.readyState,
+        }),
+        (error: unknown) => trace(traceId, "audio.play.rejected", {
+          errorName: error instanceof DOMException ? error.name : "unknown",
+          paused: audio.paused,
+          muted: audio.muted,
+          volume: audio.volume,
+          readyState: audio.readyState,
+        }),
+      )
     })
+    peer.addEventListener("connectionstatechange", () => trace(traceId, "rtc.connection-state", {
+      connectionState: peer.connectionState,
+      iceConnectionState: peer.iceConnectionState,
+      iceGatheringState: peer.iceGatheringState,
+    }))
+    peer.addEventListener("iceconnectionstatechange", () => trace(traceId, "rtc.ice-state", {
+      connectionState: peer.connectionState,
+      iceConnectionState: peer.iceConnectionState,
+    }))
+    dataChannel.addEventListener("open", () => trace(traceId, "rtc.data-channel.open"))
+    dataChannel.addEventListener("close", () => trace(traceId, "rtc.data-channel.close"))
+    dataChannel.addEventListener("message", (event) => trace(traceId, "rtc.data-channel.message", {
+      payloadType: typeof event.data,
+      payloadCharacters: typeof event.data === "string" ? event.data.length : undefined,
+      payloadValue: "redacted",
+    }))
 
     const offer = await peer.createOffer()
     await peer.setLocalDescription(offer)
@@ -169,12 +251,60 @@ const connectFastRtc = async (
       throw new Error("Unable to create WebRTC offer")
     }
 
-    const answer = await postFastRtcOffer(workerUrl, token, localDescription.sdp)
+    const answer = await postFastRtcOffer(workerUrl, token, localDescription.sdp, traceId)
     await peer.setRemoteDescription({ sdp: answer, type: "answer" })
     await waitForPeerState(peer, "connected")
 
-    return { peer, audioTransceiver, dataChannel, audio }
+    statsTimer = window.setInterval(() => {
+      void peer.getStats().then((reports) => {
+        let inboundAudioBytes = 0
+        let inboundAudioLevel: number | undefined
+        const reportById = new Map<string, RTCStats>()
+        for (const report of reports.values()) {
+          reportById.set(report.id, report)
+          if (report.type === "inbound-rtp" && "bytesReceived" in report &&
+            (report.kind === "audio" || report.mediaType === "audio")) {
+            inboundAudioBytes += report.bytesReceived
+            if ("audioLevel" in report && typeof report.audioLevel === "number") {
+              inboundAudioLevel = report.audioLevel
+            }
+          }
+        }
+        const selectedPair = [...reports.values()].find((report) =>
+          report.type === "candidate-pair" && "state" in report && report.state === "succeeded" &&
+          "selected" in report && report.selected === true,
+        )
+        const candidateType = (candidateId: unknown) => {
+          if (typeof candidateId !== "string") return undefined
+          const candidate = reportById.get(candidateId)
+          return candidate && "candidateType" in candidate ? candidate.candidateType : undefined
+        }
+        trace(traceId, "rtc.media-stats", {
+          inboundAudioBytes,
+          inboundAudioLevel,
+          localCandidateType: selectedPair && "localCandidateId" in selectedPair
+            ? candidateType(selectedPair.localCandidateId)
+            : undefined,
+          remoteCandidateType: selectedPair && "remoteCandidateId" in selectedPair
+            ? candidateType(selectedPair.remoteCandidateId)
+            : undefined,
+          audio: {
+            paused: audio.paused,
+            muted: audio.muted,
+            volume: audio.volume,
+            readyState: audio.readyState,
+            currentTimeSeconds: Math.round(audio.currentTime),
+          },
+        })
+      }).catch(() => trace(traceId, "rtc.media-stats.failed"))
+    }, 3_000)
+
+    return { peer, audioTransceiver, dataChannel, audio, statsTimer }
   } catch (error) {
+    if (statsTimer !== undefined) window.clearInterval(statsTimer)
+    trace(traceId, "rtc.peer.setup-failed", {
+      errorName: error instanceof Error ? error.name : "unknown",
+    })
     dataChannel.close()
     audio.pause()
     audio.srcObject = null
@@ -187,6 +317,7 @@ export const fastRtcAdapter: RealtimeAdapter = {
   provider: "worker-voice",
 
   async connect(token: RealtimeToken) {
+    const traceId = traceIdsByToken.get(token) ?? crypto.randomUUID()
     const workerUrl: unknown = token.config.providerOptions?.workerUrl
     if (typeof workerUrl !== "string" || !workerUrl) {
       throw new Error("Voice worker URL is not configured")
@@ -194,21 +325,25 @@ export const fastRtcAdapter: RealtimeAdapter = {
     const rtcConfiguration = readRtcConfiguration(
       token.config.providerOptions?.rtcConfiguration,
     )
-    const { peer, audioTransceiver, dataChannel, audio } = await connectFastRtc(
+    const { peer, audioTransceiver, dataChannel, audio, statsTimer } = await connectFastRtc(
       workerUrl,
       token.token,
       rtcConfiguration,
+      traceId,
     )
     const events = createRealtimeEventEmitter()
     let localStream: MediaStream | undefined
 
     peer.addEventListener("connectionstatechange", () => {
       if (peer.connectionState === "connected") {
+        trace(traceId, "client.status", { status: "connected" })
         events.emit("status_change", { status: "connected" })
       } else if (peer.connectionState === "failed") {
+        trace(traceId, "client.status", { status: "error" })
         events.emit("status_change", { status: "error" })
         events.emit("error", { error: new Error("Voice connection failed") })
       } else if (peer.connectionState === "disconnected") {
+        trace(traceId, "client.status", { status: "reconnecting" })
         events.emit("status_change", { status: "reconnecting" })
       }
     })
@@ -233,11 +368,14 @@ export const fastRtcAdapter: RealtimeAdapter = {
       }
 
       if (message.type === "error") {
+        trace(traceId, "rtc.data-channel.worker-error", { payloadValue: "redacted" })
         const error = typeof message.data === "string" ? message.data : "Voice worker error"
         events.emit("error", { error: new Error(error) })
       } else if (message.type === "log" && message.data === "response_starting") {
+        trace(traceId, "client.mode", { mode: "thinking" })
         events.emit("mode_change", { mode: "thinking" })
       } else if (message.type === "log" && message.data === "started_talking") {
+        trace(traceId, "client.mode", { mode: "speaking" })
         events.emit("mode_change", { mode: "speaking" })
       }
     })
@@ -248,12 +386,24 @@ export const fastRtcAdapter: RealtimeAdapter = {
           localStream = await navigator.mediaDevices.getUserMedia({ audio: true })
           const [track] = localStream.getAudioTracks()
           if (!track) throw new Error("Microphone did not provide an audio track")
+          const settings = track.getSettings()
+          trace(traceId, "microphone.track", {
+            kind: track.kind,
+            readyState: track.readyState,
+            enabled: track.enabled,
+            sampleRate: settings.sampleRate,
+            channelCount: settings.channelCount,
+            echoCancellation: settings.echoCancellation,
+            noiseSuppression: settings.noiseSuppression,
+            autoGainControl: settings.autoGainControl,
+          })
           await audioTransceiver.sender.replaceTrack(track)
         }
         localStream.getAudioTracks().forEach((track) => {
           track.enabled = true
         })
         events.emit("mode_change", { mode: "listening" })
+        trace(traceId, "client.mode", { mode: "listening" })
       },
 
       stopAudioCapture() {
@@ -286,6 +436,11 @@ export const fastRtcAdapter: RealtimeAdapter = {
       getAudioVisualization: () => audioVisualization,
 
       async disconnect() {
+        trace(traceId, "client.disconnect", {
+          connectionState: peer.connectionState,
+          audio: { paused: audio.paused, muted: audio.muted, volume: audio.volume },
+        })
+        if (statsTimer !== undefined) window.clearInterval(statsTimer)
         localStream?.getTracks().forEach((track) => track.stop())
         dataChannel.close()
         audio.pause()
@@ -298,12 +453,39 @@ export const fastRtcAdapter: RealtimeAdapter = {
 }
 
 export const getFastRtcToken = async (voice: VoiceId): Promise<RealtimeToken> => {
-  const response = await fetch("/api/voice/session", {
+  const requestedTraceId = crypto.randomUUID()
+  const startedAt = performance.now()
+  trace(requestedTraceId, "session.request", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session: { voice } }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
+    path: "/api/voice/session",
+    headerNames: ["content-type", "x-voice-trace-id"],
+    requestBody: { session: { voice } },
+  })
+  let response: Response
+  try {
+    response = await fetch("/api/voice/session", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Voice-Trace-Id": requestedTraceId,
+      },
+      body: JSON.stringify({ session: { voice } }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    })
+  } catch (error) {
+    trace(requestedTraceId, "session.network-failure", {
+      errorName: error instanceof Error ? error.name : "unknown",
+      elapsedMs: Math.round(performance.now() - startedAt),
+    })
+    throw error
+  }
+  const traceId = response.headers.get("x-voice-trace-id") ?? requestedTraceId
+  trace(traceId, "session.response", {
+    status: response.status,
+    contentType: response.headers.get("content-type"),
+    elapsedMs: Math.round(performance.now() - startedAt),
+    body: "session token and TURN credentials redacted",
   })
   if (!response.ok) throw new Error("Unable to start a voice session")
 
@@ -333,7 +515,7 @@ export const getFastRtcToken = async (voice: VoiceId): Promise<RealtimeToken> =>
   const rtcConfiguration = readRtcConfiguration(
     token.config.providerOptions.rtcConfiguration,
   )
-  return {
+  const realtimeToken: RealtimeToken = {
     provider: token.provider,
     token: token.token,
     expiresAt: token.expiresAt,
@@ -344,4 +526,15 @@ export const getFastRtcToken = async (voice: VoiceId): Promise<RealtimeToken> =>
       },
     },
   }
+  traceIdsByToken.set(realtimeToken, traceId)
+  trace(traceId, "session.validated", {
+    provider: realtimeToken.provider,
+    tokenPresent: Boolean(realtimeToken.token),
+    iceServerCount: rtcConfiguration.iceServers?.length ?? 0,
+    turnUrls: rtcConfiguration.iceServers?.filter((server) => {
+      const urls = typeof server.urls === "string" ? [server.urls] : server.urls ?? []
+      return urls.some((url) => /^turns?:/i.test(url))
+    }).length ?? 0,
+  })
+  return realtimeToken
 }

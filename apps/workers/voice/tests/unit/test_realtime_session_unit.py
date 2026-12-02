@@ -757,8 +757,13 @@ def test_inference_client_streams_with_tts_read_timeout():
         assert request.extensions["timeout"]["read"] == 120.0
         return httpx.Response(
             200,
-            headers={"X-Sample-Rate": str(SAMPLE_RATE)},
-            content=np.array([100], dtype="<i2").tobytes(),
+            json={
+                "format": "wav",
+                "sample_rate": SAMPLE_RATE,
+                "audio_base64": base64.b64encode(
+                    make_wav(np.array([0.1, -0.1], dtype=np.float32))
+                ).decode("ascii"),
+            },
         )
 
     endpoint = InferenceEndpoint("https://worker.example", "test-key")
@@ -771,15 +776,20 @@ def test_inference_client_streams_with_tts_read_timeout():
     assert len(chunks) == 1
 
 
-def test_inference_client_streams_pcm_chunks():
+def test_inference_client_decodes_full_clip_pcm():
     requests: list[httpx.Request] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
         requests.append(request)
         return httpx.Response(
             200,
-            headers={"X-Sample-Rate": str(SAMPLE_RATE)},
-            content=np.array([100, -100, 200], dtype="<i2").tobytes(),
+            json={
+                "format": "wav",
+                "sample_rate": SAMPLE_RATE,
+                "audio_base64": base64.b64encode(
+                    make_wav(np.array([0.25, -0.25, 0.5], dtype=np.float32))
+                ).decode("ascii"),
+            },
         )
 
     endpoint = InferenceEndpoint("https://worker.example", "test-key")
@@ -793,8 +803,10 @@ def test_inference_client_streams_pcm_chunks():
     chunks = list(client.stream_speak("reply", "alloy"))
 
     assert len(chunks) == 1
-    np.testing.assert_array_equal(chunks[0], np.array([100, -100, 200], dtype=np.int16))
-    assert requests[0].url.path == "/v1/audio/speech/stream"
+    np.testing.assert_array_equal(
+        chunks[0], np.array([8192, -8192, 16384], dtype=np.int16)
+    )
+    assert requests[0].url.path == "/v1/audio/speech"
     assert requests[0].headers["authorization"] == "Bearer test-key"
     assert json.loads(requests[0].content)["input"] == "reply"
 
@@ -806,8 +818,13 @@ def test_inference_client_sends_persona_conditioning_and_settings():
         requests.append(request)
         return httpx.Response(
             200,
-            headers={"X-Sample-Rate": str(SAMPLE_RATE)},
-            content=np.array([100, -100], dtype="<i2").tobytes(),
+            json={
+                "format": "wav",
+                "sample_rate": SAMPLE_RATE,
+                "audio_base64": base64.b64encode(
+                    make_wav(np.array([0.25, -0.25], dtype=np.float32))
+                ).decode("ascii"),
+            },
         )
 
     endpoint = InferenceEndpoint("https://worker.example", "test-key")

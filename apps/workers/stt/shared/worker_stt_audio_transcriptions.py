@@ -7,6 +7,7 @@ import math
 import os
 import tempfile
 import threading
+import time
 import wave
 from io import BytesIO
 from pathlib import Path
@@ -15,6 +16,8 @@ from urllib.parse import urlparse
 
 from dist.contract_stt_audio_transcriptions import Input, Output
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 
 from shared.auth import require_bearer_token
 
@@ -129,24 +132,47 @@ def build_app(transcriber: Callable[[Input], Output] = transcribe, api_key: str 
     app = FastAPI(title="worker-stt")
     expected_api_key = api_key if api_key is not None else os.environ.get("STT_AUDIO_TRANSCRIPTIONS_API_KEY")
 
+    @app.exception_handler(RequestValidationError)
+    async def log_validation_error(http_request: Request, error: RequestValidationError):
+        trace_id = http_request.headers.get("x-voice-trace-id", "")[:100] or "unavailable"
+        issues = [{"location": ".".join(str(part) for part in item["loc"]), "type": item["type"]} for item in error.errors()]
+        logger.warning("[voice-trace] trace_id=%s event=stt.rejected reason=schema_validation status=422 issues=%s input=redacted", trace_id, issues)
+        return await request_validation_exception_handler(http_request, error)
+
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
     @app.post("/v1/audio/transcriptions", response_model=Output)
     async def audio_transcriptions(http_request: Request, file: UploadFile = File(...), model: str = Form(...), language: str = Form("en"), prompt: str = Form(""), temperature: float = Form(0.0), response_format: str = Form("json")) -> Output:
-        require_bearer_token(http_request, expected_api_key)
+        trace_id = http_request.headers.get("x-voice-trace-id", "")[:100] or "unavailable"
+        started = time.monotonic()
+        logger.info("[voice-trace] trace_id=%s event=stt.request method=POST path=/v1/audio/transcriptions header_names=authorization,content-type,x-voice-trace-id authorization=%s form_fields=file,model,language,prompt,temperature,response_format", trace_id, "present-redacted" if http_request.headers.get("authorization") else "absent")
+        try:
+            require_bearer_token(http_request, expected_api_key)
+        except HTTPException as error:
+            logger.warning("[voice-trace] trace_id=%s event=stt.rejected reason=authentication status=%d", trace_id, error.status_code)
+            raise
         try:
             if response_format != "json":
                 raise ValueError("Only json response_format is supported")
             payload = await file.read()
             validate_audio(payload)
+            with wave.open(BytesIO(payload), "rb") as wav:
+                duration = wav.getnframes() / wav.getframerate()
+                sample_rate, channels = wav.getframerate(), wav.getnchannels()
+            logger.info("[voice-trace] trace_id=%s event=stt.payload.accepted bytes=%d sample_rate=%d channels=%d duration_seconds=%.3f model_chars=%d language=%s prompt_chars=%d audio=redacted prompt=redacted", trace_id, len(payload), sample_rate, channels, duration, len(model), language, len(prompt))
             request = Input(model=model, file_base64=base64.b64encode(payload).decode("ascii"), filename=file.filename or "audio.wav", language=language, prompt=prompt, temperature=temperature, response_format=response_format)
-            return transcriber(request)
+            result = transcriber(request)
+            logger.info("[voice-trace] trace_id=%s event=stt.response status=200 transcript_chars=%d transcript=redacted elapsed_ms=%d", trace_id, len(result.text), round((time.monotonic() - started) * 1000))
+            return result
         except ValueError as error:
+            message = str(error)
+            reason = "unsupported_response_format" if "response_format" in message else "silent_audio" if "silent" in message else "empty_audio" if "empty" in message or "no samples" in message else "invalid_audio_format"
+            logger.warning("[voice-trace] trace_id=%s event=stt.rejected reason=%s status=422", trace_id, reason)
             raise HTTPException(status_code=422, detail=str(error)) from error
         except Exception as error:
-            logger.exception("Audio Transcriptions failed")
+            logger.exception("[voice-trace] trace_id=%s event=stt.failed reason=inference_failure", trace_id)
             raise HTTPException(status_code=500, detail="Audio Transcriptions failed") from error
         finally:
             await file.close()

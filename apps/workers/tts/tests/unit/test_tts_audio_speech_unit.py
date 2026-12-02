@@ -372,7 +372,7 @@ def test_stream_synthesize_yields_each_model_chunk_as_pcm16():
 
         def generate_stream(self, text, **kwargs):
             assert text == "hello streaming"
-            assert kwargs == {"chunk_size": 1}
+            assert kwargs == {"chunk_size": 25}
             yield AudioChunk(np.array([[0.25, -0.25]], dtype=np.float32)), None
             yield AudioChunk(np.array([[0.5]], dtype=np.float32)), None
 

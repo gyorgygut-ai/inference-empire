@@ -9,6 +9,7 @@ import os
 import platform
 import sys
 import threading
+import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
@@ -17,6 +18,8 @@ from urllib.parse import urlparse
 import numpy as np
 from dist.contract_tts_audio_speech import Input, Output
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
 
 from shared.auth import require_bearer_token
@@ -33,7 +36,7 @@ MODELS = {
 MODEL_LOCK = threading.RLock()
 MODEL_STATE: Any | None = None
 SAMPLE_RATE = 24_000
-STREAM_CHUNK_SIZE = 1
+STREAM_CHUNK_SIZE = 25
 logger = logging.getLogger(__name__)
 STREAM_END = object()
 
@@ -298,17 +301,33 @@ def build_app(
         api_key if api_key is not None else os.environ.get("TTS_AUDIO_SPEECH_API_KEY")
     )
 
+    @app.exception_handler(RequestValidationError)
+    async def log_validation_error(http_request: Request, error: RequestValidationError):
+        trace_id = http_request.headers.get("x-voice-trace-id", "")[:100] or "unavailable"
+        issues = [{"location": ".".join(str(part) for part in item["loc"]), "type": item["type"]} for item in error.errors()]
+        logger.warning("[voice-trace] trace_id=%s event=tts.rejected reason=schema_validation status=422 issues=%s input=redacted", trace_id, issues)
+        return await request_validation_exception_handler(http_request, error)
+
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
     @app.post("/v1/audio/speech")
     def audio_speech(request: Input, http_request: Request) -> Output:
-        require_bearer_token(http_request, expected_api_key)
+        trace_id = http_request.headers.get("x-voice-trace-id", "")[:100] or "unavailable"
+        started = time.monotonic()
+        logger.info("[voice-trace] trace_id=%s event=tts.request method=POST path=/v1/audio/speech header_names=authorization,content-type,x-voice-trace-id authorization=%s body_fields=model,input,voice,response_format,conditioning_base64,settings input_chars=%d voice=%s conditioning_present=%s conditioning_bytes=%d settings_keys=%s input=redacted conditioning=redacted", trace_id, "present-redacted" if http_request.headers.get("authorization") else "absent", len(request.input), request.voice or "alloy", bool(request.conditioning_base64), len(request.conditioning_base64 or "") * 3 // 4, sorted(request.settings.model_dump(exclude_none=True)) if request.settings else [])
+        try:
+            require_bearer_token(http_request, expected_api_key)
+        except HTTPException as error:
+            logger.warning("[voice-trace] trace_id=%s event=tts.rejected reason=authentication status=%d", trace_id, error.status_code)
+            raise
         if request.response_format not in (None, "wav"):
+            logger.warning("[voice-trace] trace_id=%s event=tts.rejected reason=unsupported_response_format status=422", trace_id)
             raise HTTPException(status_code=422, detail="Only wav response_format is supported")
         voice = request.voice or "alloy"
         if voice.casefold() != "alloy" and not request.conditioning_base64:
+            logger.warning("[voice-trace] trace_id=%s event=tts.rejected reason=missing_reference_conditioning status=422 voice=%s", trace_id, voice)
             raise HTTPException(
                 status_code=422,
                 detail="Voice conditioning is required for a reference voice",
@@ -333,11 +352,18 @@ def build_app(
                     raise ValueError("TTS returned invalid WAV metadata")
                 if not frames or not any(frames):
                     raise ValueError("TTS returned empty or silent audio")
+                pcm = np.frombuffer(frames, dtype="<i2")
+                audio_rms = float(np.sqrt(np.mean(np.square(pcm.astype(np.float64) / 32768.0)))) if pcm.size else 0.0
+                duration = wav.getnframes() / wav.getframerate()
         except ValueError as error:
+            message = str(error)
+            reason = "silent_or_empty_audio" if "silent" in message or "empty" in message else "invalid_audio_metadata"
+            logger.warning("[voice-trace] trace_id=%s event=tts.failed reason=%s status=502", trace_id, reason)
             raise HTTPException(status_code=502, detail=str(error)) from error
         except Exception as error:
-            logger.exception("Audio Speech generation failed")
+            logger.exception("[voice-trace] trace_id=%s event=tts.failed reason=inference_failure", trace_id)
             raise HTTPException(status_code=500, detail="Audio Speech generation failed") from error
+        logger.info("[voice-trace] trace_id=%s event=tts.response status=200 format=wav sample_rate=%d channels=1 duration_seconds=%.3f rms=%.6f audio_bytes=%d audio=redacted elapsed_ms=%d", trace_id, result.sample_rate, duration, audio_rms, len(audio), round((time.monotonic() - started) * 1000))
         return result
 
     @app.post("/v1/audio/speech/stream")

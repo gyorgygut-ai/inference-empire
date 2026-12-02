@@ -21,7 +21,7 @@ from dist.contract_voice import ClientSecretInput, ClientSecretOutput, RealtimeS
 from fastapi import FastAPI, HTTPException, Request, Response
 from starlette.middleware.cors import CORSMiddleware
 
-from shared.inference_client import InferenceClient
+from shared.inference_client import TRACE_ID, InferenceClient
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -315,6 +315,7 @@ def build_app(
 
     histories = SessionHistories()
     session_voices: dict[str, str] = {}
+    session_trace_ids: dict[str, str] = {}
     quiet_turn_audio: dict[str, np.ndarray] = {}
     heartbeat = np.zeros((1, SAMPLE_RATE // 10), dtype=np.int16)
 
@@ -328,6 +329,7 @@ def build_app(
 
     async def on_turn(audio: tuple[int, np.ndarray]):
         session_id = get_current_context().webrtc_id
+        trace_id = session_trace_ids.get(session_id, session_id)
         sample_rate, samples = audio
         lock = histories.lock(session_id)
         voice_config = await asyncio.to_thread(
@@ -358,22 +360,29 @@ def build_app(
                 quiet_turn_audio.pop(session_id, None)
 
                 logger.info(
-                    "realtime turn audio accepted session=%s sample_rate=%d samples=%d rms=%.6f",
+                    "[voice-trace] trace_id=%s event=turn.audio.accepted session=%s sample_rate=%d samples=%d rms=%.6f",
+                    trace_id,
                     session_id,
                     sample_rate,
                     samples.size,
                     input_rms,
                 )
 
-                turn_task = asyncio.create_task(
-                    asyncio.to_thread(transcribe_turn, samples, sample_rate, client)
-                )
-                logger.info("realtime turn stage=stt started session=%s", session_id)
+                def transcribe_traced() -> str:
+                    worker_trace_token = TRACE_ID.set(trace_id)
+                    try:
+                        return transcribe_turn(samples, sample_rate, client)
+                    finally:
+                        TRACE_ID.reset(worker_trace_token)
+
+                turn_task = asyncio.create_task(asyncio.to_thread(transcribe_traced))
+                logger.info("[voice-trace] trace_id=%s event=turn.stage.started stage=stt session=%s", trace_id, session_id)
                 async for frame in wait_with_heartbeat(turn_task):
                     yield frame
                 transcript = await turn_task
                 logger.info(
-                    "realtime turn stage=stt completed session=%s transcript_chars=%d",
+                    "[voice-trace] trace_id=%s event=turn.stage.completed stage=stt session=%s transcript_chars=%d transcript=redacted",
+                    trace_id,
                     session_id,
                     len(transcript),
                 )
@@ -394,6 +403,7 @@ def build_app(
                     text_queue: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=8)
 
                     def produce_text() -> None:
+                        worker_trace_token = TRACE_ID.set(trace_id)
                         try:
                             messages = [
                                 *histories.get(session_id, system_message),
@@ -422,9 +432,10 @@ def build_app(
                                     break
                                 except queue.Full:
                                     continue
+                            TRACE_ID.reset(worker_trace_token)
 
                     llm_thread = threading.Thread(target=produce_text, daemon=True)
-                    logger.info("realtime turn stage=llm started session=%s", session_id)
+                    logger.info("[voice-trace] trace_id=%s event=turn.stage.started stage=llm session=%s history_messages=%d input_chars=%d content=redacted", trace_id, session_id, len(histories.get(session_id, system_message)), len(transcript))
                     llm_thread.start()
                     pending = ""
                     try:
@@ -464,6 +475,7 @@ def build_app(
                         llm_thread.join(timeout=1)
 
                 def produce_audio() -> None:
+                    worker_trace_token = TRACE_ID.set(trace_id)
                     try:
                         transcribe_reply_text()
                     except TurnError as error:
@@ -473,9 +485,10 @@ def build_app(
                         logger.exception("realtime turn producer failed stage=tts")
                     finally:
                         send_stream_item(("done", None))
+                        TRACE_ID.reset(worker_trace_token)
 
                 producer_task = asyncio.create_task(asyncio.to_thread(produce_audio))
-                logger.info("realtime turn response pipeline started session=%s", session_id)
+                logger.info("[voice-trace] trace_id=%s event=turn.response-pipeline.started session=%s", trace_id, session_id)
                 total_square_sum = 0.0
                 total_samples = 0
                 audible = False
@@ -514,28 +527,30 @@ def build_app(
                     yield SAMPLE_RATE, chunk_samples.reshape(1, -1)
                 await producer_task
                 logger.info(
-                    "realtime turn response pipeline finished session=%s response_chars=%d",
+                    "[voice-trace] trace_id=%s event=turn.response-pipeline.finished session=%s response_chars=%d response=redacted",
+                    trace_id,
                     session_id,
                     sum(map(len, reply_parts)),
                 )
                 if not audible:
                     raise TurnError("tts", "speech synthesis returned empty or silent audio")
-                logger.info("realtime turn speech stream completed samples=%d", total_samples)
+                logger.info("[voice-trace] trace_id=%s event=turn.audio.completed samples=%d output_rms=%.6f", trace_id, total_samples, float(np.sqrt(total_square_sum / total_samples)) if total_samples else 0.0)
                 reply = "".join(reply_parts).strip()
                 histories.append(session_id, transcript, reply, system_message)
         except TurnError as error:
-            logger.exception("realtime turn failed stage=%s reason=%s", error.stage, error)
+            logger.warning("[voice-trace] trace_id=%s event=turn.failed stage=%s reason=%s", trace_id, error.stage, str(error))
             WebRTCError(f"{error.stage} failed")
             return
         except Exception:
-            logger.exception("realtime turn failed stage=tts reason=speech synthesis failed")
+            logger.exception("[voice-trace] trace_id=%s event=turn.failed stage=tts reason=speech synthesis failed", trace_id)
             WebRTCError("tts failed")
             return
         finally:
             if "stop_stream" in locals():
                 stop_stream.set()
         logger.info(
-            "realtime turn completed transcript_chars=%d response_chars=%d output_rms=%.6f",
+            "[voice-trace] trace_id=%s event=turn.completed transcript_chars=%d response_chars=%d output_rms=%.6f content=redacted",
+            trace_id,
             len(transcript),
             len(reply),
             float(np.sqrt(total_square_sum / total_samples)),
@@ -558,6 +573,7 @@ def build_app(
         def clean_up(self, webrtc_id: str):
             histories.remove(webrtc_id)
             session_voices.pop(webrtc_id, None)
+            session_trace_ids.pop(webrtc_id, None)
             quiet_turn_audio.pop(webrtc_id, None)
             return super().clean_up(webrtc_id)
 
@@ -574,7 +590,7 @@ def build_app(
         CORSMiddleware,
         allow_origins=["*"],
         allow_methods=["POST"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-Voice-Trace-Id"],
     )
     app.state.stream = stream
     app.state.turn_handler = on_turn
@@ -592,32 +608,36 @@ def build_app(
     async def create_client_secret(
         request: ClientSecretInput, http_request: Request, response: Response
     ) -> ClientSecretOutput:
+        trace_id = http_request.headers.get("x-voice-trace-id", "")[:100] or uuid.uuid4().hex
+        logger.info("[voice-trace] trace_id=%s event=client-secrets.request method=POST path=/v1/realtime/client_secrets header_names=authorization,content-type,x-voice-trace-id authorization=%s voice=%s", trace_id, "present-redacted" if http_request.headers.get("authorization") else "absent", request.session.voice if request.session and request.session.voice else "alloy")
         authorization = http_request.headers.get("authorization", "")
         scheme, _, supplied_token = authorization.partition(" ")
         if not trusted_server_token:
-            logger.warning("client_secrets rejected reason=auth_not_configured")
+            logger.warning("[voice-trace] trace_id=%s event=client-secrets.rejected reason=auth_not_configured", trace_id)
             raise HTTPException(status_code=503, detail="Session authentication is not configured")
         if scheme.casefold() != "bearer" or not hmac.compare_digest(
             supplied_token.encode(), trusted_server_token.encode()
         ):
-            logger.warning("client_secrets rejected reason=invalid_server_credential")
+            logger.warning("[voice-trace] trace_id=%s event=client-secrets.rejected reason=invalid_server_credential", trace_id)
             raise HTTPException(status_code=401, detail="Invalid server credential")
-        logger.info("client_secrets accepted; resolving TURN configuration")
+        logger.info("[voice-trace] trace_id=%s event=client-secrets.authenticated resolving_turn=true", trace_id)
         try:
             rtc_configuration = await stream.resolve_rtc_configuration()
         except Exception as error:
-            logger.exception("Unable to create TURN credentials")
+            logger.exception("[voice-trace] trace_id=%s event=client-secrets.failed reason=turn_credentials_unavailable", trace_id)
             raise HTTPException(
                 status_code=503,
                 detail="TURN credentials are unavailable",
             ) from error
         logger.info(
-            "client_secrets TURN configuration resolved ice_servers=%d",
+            "[voice-trace] trace_id=%s event=client-secrets.turn-resolved ice_servers=%d",
+            trace_id,
             len(rtc_configuration.get("iceServers", [])),
         )
         requested_voice = request.session.voice if request.session is not None else None
         voice_config = await asyncio.to_thread(resolve_voice, requested_voice)
         token, expires_at = tokens.create(voice_config.name)
+        logger.info("[voice-trace] trace_id=%s event=client-secrets.completed voice=%s token=issued-redacted expires_at=%d", trace_id, voice_config.name, expires_at)
         response.headers["Cache-Control"] = "no-store"
         session = request.session or RealtimeSession()
         session = session.model_copy(update={"voice": voice_config.name})
@@ -630,29 +650,34 @@ def build_app(
 
     @app.post("/v1/realtime/calls")
     async def realtime_call(request: Request) -> Response:
+        trace_id = request.headers.get("x-voice-trace-id", "")[:100] or uuid.uuid4().hex
+        started_at = time.monotonic()
+        logger.info("[voice-trace] trace_id=%s event=rtc.offer.request method=POST path=/v1/realtime/calls header_names=authorization,content-type,x-voice-trace-id authorization=%s", trace_id, "present-redacted" if request.headers.get("authorization") else "absent")
         authorization = request.headers.get("authorization", "")
         scheme, _, token = authorization.partition(" ")
         if scheme.casefold() != "bearer" or not tokens.validate(token):
-            logger.warning("calls rejected reason=invalid_or_expired_session_token")
+            logger.warning("[voice-trace] trace_id=%s event=rtc.offer.rejected reason=invalid_or_expired_session_token", trace_id)
             raise HTTPException(status_code=401, detail="Invalid or expired session token")
         form = await request.form()
         sdp = form.get("sdp")
         if not isinstance(sdp, str) or not sdp.strip():
-            logger.warning("calls rejected reason=missing_sdp")
+            logger.warning("[voice-trace] trace_id=%s event=rtc.offer.rejected reason=missing_sdp form_fields=%s", trace_id, sorted(form.keys()))
             raise HTTPException(status_code=422, detail="sdp is required")
         webrtc_id = uuid.uuid4().hex
         voice_name = tokens.voice(token)
         if voice_name is None:
             raise HTTPException(status_code=401, detail="Invalid or expired session token")
         session_voices[webrtc_id] = voice_name
+        session_trace_ids[webrtc_id] = trace_id
         body = Body(sdp=sdp, type="offer", webrtc_id=webrtc_id)
-        logger.info("calls offer started session=%s sdp_chars=%d", webrtc_id, len(sdp))
+        logger.info("[voice-trace] trace_id=%s event=rtc.offer.accepted session=%s form_fields=%s sdp_chars=%d sdp=redacted", trace_id, webrtc_id, sorted(form.keys()), len(sdp))
         try:
             answer = await stream.offer(body)
         except Exception as error:
             session_voices.pop(webrtc_id, None)
             logger.exception(
-                "calls offer failed session=%s error_type=%s",
+                "[voice-trace] trace_id=%s event=rtc.offer.failed session=%s error_type=%s",
+                trace_id,
                 webrtc_id,
                 type(error).__name__,
             )
@@ -661,16 +686,35 @@ def build_app(
                 detail="WebRTC offer negotiation failed",
             ) from error
         if not isinstance(answer, dict) or not isinstance(answer.get("sdp"), str):
-            logger.error("calls offer failed session=%s reason=invalid_answer", webrtc_id)
+            answer_type = type(answer).__name__
+            answer_status = getattr(answer, "status_code", None)
+            answer_body = getattr(answer, "body", b"")
+            answer_body_bytes = (
+                len(answer_body)
+                if isinstance(answer_body, bytes)
+                else None
+            )
+            logger.error(
+                "[voice-trace] trace_id=%s event=rtc.offer.failed session=%s reason=invalid_answer answer_type=%s answer_status=%s answer_body_bytes=%s answer=redacted",
+                trace_id,
+                webrtc_id,
+                answer_type,
+                answer_status,
+                answer_body_bytes,
+            )
             raise HTTPException(
                 status_code=502,
                 detail="WebRTC negotiation returned an invalid answer",
             )
         logger.info(
-            "calls offer completed session=%s answer_sdp_chars=%d",
+            "[voice-trace] trace_id=%s event=rtc.offer.response session=%s status=200 content_type=application/sdp answer_chars=%d answer=redacted elapsed_ms=%d",
+            trace_id,
             webrtc_id,
             len(answer["sdp"]),
+            round((time.monotonic() - started_at) * 1000),
         )
-        return Response(content=answer["sdp"], media_type="application/sdp")
+        response = Response(content=answer["sdp"], media_type="application/sdp")
+        response.headers["X-Voice-Trace-Id"] = trace_id
+        return response
 
     return app

@@ -23,18 +23,29 @@ export const RealtimeVoiceSession = ({
   const { status, mode, connect, disconnect } = useRealtimeChat({
     adapter: fastRtcAdapter,
     getToken: () => getFastRtcToken(voice),
+    autoRefreshToken: false,
   })
   const [displayStatus, setDisplayStatus] = useOptimistic(status)
   const connectionQueue = useRef<Promise<void>>(Promise.resolve())
 
   const toggleConnection = () => {
     const nextStatus = isActiveStatus(displayStatus) ? "idle" : "connecting"
+    console.info("[voice-trace]", JSON.stringify({
+      event: "client.connection-toggle",
+      voice,
+      nextStatus,
+    }))
 
     startTransition(async () => {
       setDisplayStatus(nextStatus)
       connectionQueue.current = connectionQueue.current
         .then(() => nextStatus === "idle" ? disconnect() : connect())
         .catch((error: unknown) => {
+          console.info("[voice-trace]", JSON.stringify({
+            event: "client.connection-error",
+            voice,
+            errorName: error instanceof Error ? error.name : "unknown",
+          }))
           if (error instanceof Error) {
             addMessage(error.message)
           } else {

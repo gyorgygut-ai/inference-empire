@@ -1,0 +1,74 @@
+diff --git a/node_modules/@tanstack/ai-client/dist/esm/realtime-client.js b/node_modules/@tanstack/ai-client/dist/esm/realtime-client.js
+index 68b83ab..b64e01f 100644
+--- a/node_modules/@tanstack/ai-client/dist/esm/realtime-client.js
++++ b/node_modules/@tanstack/ai-client/dist/esm/realtime-client.js
+@@ -63,7 +63,7 @@ var RealtimeClient = class {
+ 		});
+ 		try {
+ 			this.token = await this.options.getToken();
+-			this.scheduleTokenRefresh();
++			if (this.options.autoRefreshToken !== false) this.scheduleTokenRefresh();
+ 			const toolsList = this.clientTools.size > 0 ? Array.from(this.clientTools.values()) : void 0;
+ 			this.connection = await this.options.adapter.connect(this.token, toolsList);
+ 			this.updateState({
+@@ -274,7 +274,7 @@ var RealtimeClient = class {
+ 		this.options.onMessage?.(message);
+ 	}
+ 	scheduleTokenRefresh() {
+-		if (!this.token) return;
++		if (!this.token || this.options.autoRefreshToken === false) return;
+ 		const timeUntilExpiry = this.token.expiresAt - Date.now();
+ 		const refreshIn = Math.max(0, timeUntilExpiry - TOKEN_REFRESH_BUFFER_MS);
+ 		this.tokenRefreshTimeout = setTimeout(() => {
+diff --git a/node_modules/@tanstack/ai-client/dist/esm/realtime-types.d.ts b/node_modules/@tanstack/ai-client/dist/esm/realtime-types.d.ts
+index 4d07b91..67d7ffa 100644
+--- a/node_modules/@tanstack/ai-client/dist/esm/realtime-types.d.ts
++++ b/node_modules/@tanstack/ai-client/dist/esm/realtime-types.d.ts
+@@ -9,6 +9,8 @@ export interface RealtimeClientOptions {
+      * Called on connect and when token needs refresh.
+      */
+     getToken: () => Promise<RealtimeToken>;
++    /** Automatically fetch replacement tokens before expiry (default: true). Disable when the provider token only authorizes initial connection setup. */
++    autoRefreshToken?: boolean;
+     /**
+      * The realtime adapter to use (e.g., openaiRealtime())
+      */
+diff --git a/node_modules/@tanstack/ai-client/src/realtime-client.ts b/node_modules/@tanstack/ai-client/src/realtime-client.ts
+index 0bac78f..850cbd2 100644
+--- a/node_modules/@tanstack/ai-client/src/realtime-client.ts
++++ b/node_modules/@tanstack/ai-client/src/realtime-client.ts
+@@ -110,7 +110,7 @@ export class RealtimeClient {
+       this.token = await this.options.getToken()
+ 
+       // Schedule token refresh
+-      this.scheduleTokenRefresh()
++      if (this.options.autoRefreshToken !== false) this.scheduleTokenRefresh()
+ 
+       // Connect via adapter (pass tools for providers like ElevenLabs that need them at connect time)
+       const toolsList =
+@@ -434,7 +434,7 @@ export class RealtimeClient {
+   }
+ 
+   private scheduleTokenRefresh(): void {
+-    if (!this.token) return
++    if (!this.token || this.options.autoRefreshToken === false) return
+ 
+     const timeUntilExpiry = this.token.expiresAt - Date.now()
+     const refreshIn = Math.max(0, timeUntilExpiry - TOKEN_REFRESH_BUFFER_MS)
+diff --git a/node_modules/@tanstack/ai-client/src/realtime-types.ts b/node_modules/@tanstack/ai-client/src/realtime-types.ts
+index ab17f95..c220df7 100644
+--- a/node_modules/@tanstack/ai-client/src/realtime-types.ts
++++ b/node_modules/@tanstack/ai-client/src/realtime-types.ts
+@@ -22,6 +22,12 @@ export interface RealtimeClientOptions {
+    */
+   getToken: () => Promise<RealtimeToken>
+ 
++  /**
++   * Automatically fetch replacement tokens before expiry (default: true).
++   * Disable when the provider token only authorizes initial connection setup.
++   */
++  autoRefreshToken?: boolean
++
+   /**
+    * The realtime adapter to use (e.g., openaiRealtime())
+    */
