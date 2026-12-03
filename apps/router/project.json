@@ -33,27 +33,7 @@
     },
     "prebuild": {
       "executor": "nx:noop",
-      "dependsOn": [
-        "^prebuild",
-        "prebuild-flux2",
-        "prebuild-tiny-sd"
-      ]
-    },
-    "prebuild-flux2": {
-      "executor": "nx:noop",
-      "dependsOn": [{ "projects": ["schemas"], "target": "build-ts", "options": "forward" }],
-      "options": {
-        "source": "packages/schemas/workers/flux2.schema.json",
-        "out": "apps/router/dist/flux2.schema.ts"
-      }
-    },
-    "prebuild-tiny-sd": {
-      "executor": "nx:noop",
-      "dependsOn": [{ "projects": ["schemas"], "target": "build-ts-tiny-sd", "options": "forward" }],
-      "options": {
-        "source": "packages/schemas/workers/tiny_sd.schema.json",
-        "out": "apps/router/dist/tiny_sd.schema.ts"
-      }
+      "dependsOn": ["router-runtime:prebuild"]
     },
     "build": {
       "executor": "dotenvx:run-commands",
@@ -65,6 +45,10 @@
       "options": {
         "command": "echo 'no build step'"
       }
+    },
+    "test-unit": {
+      "executor": "nx:noop",
+      "dependsOn": ["router-runtime:test-unit"]
     },
     "dev-flux2": {
       "executor": "dotenvx:run-commands",
@@ -168,12 +152,13 @@
       "options": {
         "cwd": "apps/router",
         "env": {
+          "CLOUDFLARE_API_TOKEN": "${SECRET_CLOUDFLARE_API_TOKEN}",
           "AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
           "WORKER_CLOUDFLARE_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-cf-worker-url.ts worker-flux2-cloudflare)"
         },
         "commands": [
           "npx wrangler deploy {args}",
-          "set -o pipefail && npx tsx $NX_WORKSPACE_ROOT/tools/worker-secrets.ts env.schema.deploy.ts | npx wrangler secret bulk {args}"
+          "set -o pipefail && npx tsx $NX_WORKSPACE_ROOT/tools/worker-secrets.ts env.schema.deploy.flux2.ts | npx wrangler secret bulk {args}"
         ],
         "args": "-c wrangler.flux2.toml",
         "parallel": false
@@ -190,13 +175,33 @@
         "cwd": "apps/router",
         "env": {
           "AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_AUTH_TOKEN}",
-          "WORKER_BEAM_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-tiny_sd)"
+          "WORKER_BEAM_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-tiny_sd)",
+          "SECRET_BEAM_TOKEN": "${SECRET_BEAM_TOKEN}"
         },
         "commands": [
           "npx wrangler deploy {args}",
-          "npx tsx $NX_WORKSPACE_ROOT/tools/worker-secrets.ts env.schema.deploy.ts | npx wrangler secret bulk {args}"
+          "set -o pipefail && npx tsx $NX_WORKSPACE_ROOT/tools/worker-secrets.ts env.schema.deploy.tinysd.ts | npx wrangler secret bulk {args}"
         ],
         "args": "-c wrangler.tinysd.toml",
+        "parallel": false
+      }
+    },
+    "deploy-openai-gpt-oss-20b": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "dependsOn": ["build"],
+      "options": {
+        "cwd": "apps/router",
+        "env": {
+          "CLOUDFLARE_API_TOKEN": "${SECRET_CLOUDFLARE_API_TOKEN}",
+          "AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}"
+        },
+        "commands": [
+          "npx wrangler deploy {args}",
+          "set -o pipefail && npx tsx $NX_WORKSPACE_ROOT/tools/worker-secrets.ts env.schema.deploy.groq.ts | npx wrangler secret bulk {args}"
+        ],
+        "args": "-c wrangler.openai-gpt-oss-20b.toml",
         "parallel": false
       }
     },
@@ -204,7 +209,8 @@
       "executor": "nx:noop",
       "dependsOn": [
         "deploy-flux2",
-        "deploy-tinysd"
+        "deploy-tinysd",
+        "deploy-openai-gpt-oss-20b"
       ]
     }
   }

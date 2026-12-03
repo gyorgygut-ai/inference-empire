@@ -15,7 +15,6 @@ export interface WorkerConfig {
   beamUrl?: string
   beamToken?: string
   cloudflareUrl?: string
-  cloudflareWorker?: { fetch(request: Request): Promise<Response> }
 }
 
 export interface WorkerStrategy {
@@ -72,7 +71,7 @@ export function createWorkerStrategy(provider: WorkerProvider, config: WorkerCon
   async function fetchWorker(path: string, init: RequestInit) {
     if (!config.cloudflareUrl) {throw new Error('Cloudflare worker is not configured')}
     const request = new Request(new URL(path, config.cloudflareUrl), init)
-    return config.cloudflareWorker ? config.cloudflareWorker.fetch(request) : fetchImpl(request)
+    return fetchImpl(request)
   }
 
   const headers = { Authorization: `Bearer ${config.routerToken}` }

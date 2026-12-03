@@ -1,5 +1,5 @@
 name = "router_tinysd"
-main = "src/router_tinysd.ts"
+main = "../../packages/router/runtime/src/profiles/tinysd.ts"
 compatibility_date = "2026-10-07"
 workers_dev = true
 tsconfig = "tsconfig.json"

@@ -51,13 +51,13 @@ for (const router of routers) {
   })
 }
 
-test('Flux2 forwards a valid queue request and surfaces the local worker enqueue failure', async () => {
+test('Flux2 forwards a valid queue request and returns its task ID', async () => {
   const router = routers[0]
   const result = await probe(router.name, `${router.url}/q`, {
     method: 'POST', headers: { Authorization: `Bearer ${router.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ input: { prompt: 'router acceptance probe' } }),
   })
-  expect(result.status).toBe(502)
-  expect(JSON.parse(result.body)).toEqual({ error: 'Request failed' })
+  expect(result.status).toBe(200)
+  expect(z.object({ task_id: z.string().min(1) }).parse(JSON.parse(result.body)).task_id).toBeTruthy()
 })
 
 test('TinySD routes a valid queue request to Beam and reports its unavailable upstream', async () => {

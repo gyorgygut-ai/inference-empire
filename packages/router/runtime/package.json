@@ -1,0 +1,17 @@
+{
+  "name": "router-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "dependencies": {
+    "itty-router": "^5.0.24",
+    "router-behavior-chat-completions": "*",
+    "router-behavior-image-edits": "*",
+    "router-behavior-image-generations": "*",
+    "router-behavior-task-queue": "*",
+    "router-routing-options": "*",
+    "zod": "^4.6.5"
+  }
+}

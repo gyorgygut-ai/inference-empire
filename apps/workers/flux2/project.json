@@ -99,6 +99,7 @@
       "options": {
         "cwd": "{projectRoot}/cloudflare",
         "env": {
+          "CLOUDFLARE_API_TOKEN": "${SECRET_CLOUDFLARE_API_TOKEN}",
           "AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}"
         },
         "commands": [

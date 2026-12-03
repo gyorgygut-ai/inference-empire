@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readConfig } from './config'
-import { createRouter } from './router'
+import { readConfig } from '../src/config'
+import { createRouter } from '../src/router'
 
 const env = { AUTH_TOKEN: 'secret-token-12345678901234567890' }
 
 describe('createRouter', () => {
   it('serves readiness without requiring auth', async () => {
-    const router = createRouter({ routes: {}, readConfig })
+    const router = createRouter({}, readConfig)
     const response = await router.fetch(new Request('http://localhost/'), env)
 
     expect(response.status).toBe(200)
@@ -14,8 +14,8 @@ describe('createRouter', () => {
   })
 
   it('authenticates before dispatching to an injected route handler', async () => {
-    const handler = vi.fn(async (_request: Request, _config: Awaited<ReturnType<typeof readConfig>>) => Response.json({ accepted: true }))
-    const router = createRouter({ routes: { 'POST /surface': handler }, readConfig })
+    const handler = vi.fn(async (_request: Request) => Response.json({ accepted: true }))
+    const router = createRouter({ 'POST /surface': handler }, readConfig)
     const unauthorized = await router.fetch(new Request('http://localhost/surface', { method: 'POST' }), env)
     const accepted = await router.fetch(new Request('http://localhost/surface', {
       method: 'POST', headers: { Authorization: `Bearer ${env.AUTH_TOKEN}` },
@@ -28,7 +28,7 @@ describe('createRouter', () => {
   })
 
   it('returns 503 for invalid router configuration and 404 for an unmapped route', async () => {
-    const router = createRouter({ routes: {}, readConfig })
+    const router = createRouter({}, readConfig)
     const unconfigured = await router.fetch(new Request('http://localhost/missing'), {})
     const missing = await router.fetch(new Request('http://localhost/missing', {
       headers: { Authorization: `Bearer ${env.AUTH_TOKEN}` },

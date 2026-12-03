@@ -4,12 +4,7 @@ import type { RouterEnv, RuntimeConfig } from './config'
 export type RouteHandler = (request: Request, config: RuntimeConfig) => Promise<Response>
 export type RouteHandlers = Readonly<Record<string, RouteHandler>>
 
-interface Dependencies {
-  routes: RouteHandlers
-  readConfig: (env: RouterEnv) => RuntimeConfig
-}
-
-export function createRouter({ routes, readConfig }: Dependencies) {
+export function createRouter(routes: RouteHandlers, readConfig: (env: RouterEnv) => RuntimeConfig) {
   const router = Router()
 
   router.get('/', () => Response.json({ status: 'ok' }))

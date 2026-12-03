@@ -37,29 +37,14 @@ Stateless task queue api router, routing across worker urls.
 
 ---
 
-## Structure: `./src/`
+## Runtime ownership
 
-**Cloudflare Worker**
-
-- `router_flux2.ts`:
-  - loads: `flux2` api schema
-  - hands request to `_shared/router.ts`
-- `router_tinysd.ts`:
-  - loads: `tinysd` api schema
-  - hands request to `_shared/router.ts`
-
-**_shared**:
-
-- `router.ts`:
-  - router entry
-  - uses `itty-router`
-  - endpoints: `/q` and `/sup`
-  - delegates requests to `strategies`
-- `strategies/strategy-beam.ts`:
-- `strategies/strategy-modal.ts`:
-- `strategies/strategy-flash.ts`:
-- `services/pick-strategy.ts`: picks best strategy for task (hardcoded to return "beam")
-- `services/create-strategy.ts`: creates strategy based on received `beam|modal|flash`
+- Router runtime, configuration, and behavior composition live in `packages/router/`.
+- The Wrangler TOML files select package-owned profile modules under `packages/router/runtime/src/profiles/`.
+- Do not add behavior-specific entry points or behavior composition under `apps/router/src/`.
+- Flux2 uses a configured worker URL; do not add a Cloudflare service binding between the router and worker.
+- Deploy with `deploy-flux2`, `deploy-tinysd`, and `deploy-openai-gpt-oss-20b`; each deploy target validates and uploads only its profile's required runtime values.
+- The GPT-OSS/Groq profile owns its Groq URL, model, and completion-token limit in `packages/router/runtime/src/profiles/openai-gpt-oss-20b.ts`; only its router token and Groq API key are deployment inputs.
 
 ---
 

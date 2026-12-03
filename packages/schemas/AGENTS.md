@@ -21,7 +21,8 @@
 
 **Consumers**:
 
-- `router:prebuild` generates the TypeScript contracts into `apps/router/dist/`.
+- `router-runtime:prebuild` generates the TypeScript contracts into `packages/router/runtime/dist/`.
+- The shared router deployment-values contract in `env/router-deploy.schema.json` is authoritative; `router-runtime:prebuild` generates its TypeScript output beside the JSON source. Profile-specific required deployment values are composed in `packages/schemas/router-deploy.schema.ts`.
 - `worker-{family}:prebuild` generates the Pydantic contract inside that worker project.
 - API packages generate TypeScript contracts from `api/*.schema.json` into package-local ignored `dist/` outputs.
 - Worker `prebuild` generates Pydantic modules into worker-local `dist/`; these generated files are ignored and included in deployment bundles. Import them from `dist.*`; do not hand-edit generated files.
@@ -37,7 +38,7 @@
   ],
   "options": {
     "source": "packages/schemas/workers/flux2.schema.json",
-    "out": "apps/router/dist/flux2.schema.ts"
+    "out": "packages/router/runtime/dist/flux2.schema.ts"
   }
 }
 ```

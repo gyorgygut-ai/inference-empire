@@ -25,6 +25,16 @@
         "cwd": "{workspaceRoot}"
       }
     },
+    "build-ts-router-deploy": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["{projectRoot}/env/router-deploy.schema.json", "{projectRoot}/tools/generate-zod-from-json.ts"],
+      "outputs": ["{options.out}"],
+      "options": {
+        "command": "npx tsx {projectRoot}/tools/generate-zod-from-json.ts --source={args.source} --out={args.out}",
+        "cwd": "{workspaceRoot}"
+      }
+    },
     "build-env-ts": {
       "executor": "nx:run-commands",
       "cache": true,

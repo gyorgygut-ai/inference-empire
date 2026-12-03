@@ -1,5 +1,5 @@
 name = "router_openai_gpt_oss_20b"
-main = "src/router_openai_gpt_oss_20b.ts"
+main = "../../packages/router/runtime/src/profiles/openai-gpt-oss-20b.ts"
 compatibility_date = "2026-10-07"
 workers_dev = true
 tsconfig = "tsconfig.json"

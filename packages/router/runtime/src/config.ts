@@ -11,18 +11,13 @@ const runtimeConfig = z.object({
   groqMaxTokens: z.coerce.number().int().positive().optional(),
 })
 
-export interface ServiceBinding {
-  fetch(request: Request): Promise<Response>
-}
-
-export type RuntimeConfig = z.infer<typeof runtimeConfig> & { cloudflareWorker?: ServiceBinding }
+export type RuntimeConfig = z.infer<typeof runtimeConfig>
 
 export interface RouterEnv {
   AUTH_TOKEN?: unknown
   WORKER_BEAM_URL?: unknown
   SECRET_BEAM_TOKEN?: unknown
   WORKER_CLOUDFLARE_URL?: unknown
-  WORKER_CLOUDFLARE?: ServiceBinding
   LLM_CHAT_COMPLETIONS_API_URL?: unknown
   LLM_CHAT_COMPLETIONS_MODEL?: unknown
   LLM_CHAT_COMPLETIONS_API_KEY?: unknown
@@ -30,17 +25,14 @@ export interface RouterEnv {
 }
 
 export function readConfig(env: RouterEnv): RuntimeConfig {
-  return {
-    ...runtimeConfig.parse({
-      routerToken: env.AUTH_TOKEN,
-      beamUrl: env.WORKER_BEAM_URL,
-      beamToken: env.SECRET_BEAM_TOKEN,
-      cloudflareUrl: env.WORKER_CLOUDFLARE_URL,
-      groqUrl: env.LLM_CHAT_COMPLETIONS_API_URL,
-      groqModel: env.LLM_CHAT_COMPLETIONS_MODEL,
-      groqToken: env.LLM_CHAT_COMPLETIONS_API_KEY,
-      groqMaxTokens: env.LLM_CHAT_COMPLETIONS_MAX_TOKENS,
-    }),
-    cloudflareWorker: env.WORKER_CLOUDFLARE,
-  }
+  return runtimeConfig.parse({
+    routerToken: env.AUTH_TOKEN,
+    beamUrl: env.WORKER_BEAM_URL,
+    beamToken: env.SECRET_BEAM_TOKEN,
+    cloudflareUrl: env.WORKER_CLOUDFLARE_URL,
+    groqUrl: env.LLM_CHAT_COMPLETIONS_API_URL,
+    groqModel: env.LLM_CHAT_COMPLETIONS_MODEL,
+    groqToken: env.LLM_CHAT_COMPLETIONS_API_KEY,
+    groqMaxTokens: env.LLM_CHAT_COMPLETIONS_MAX_TOKENS,
+  })
 }

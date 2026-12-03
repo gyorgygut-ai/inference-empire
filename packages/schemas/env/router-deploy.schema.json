@@ -1,0 +1,12 @@
+{
+  "title": "RouterDeployEnvironment",
+  "type": "object",
+  "required": ["AUTH_TOKEN"],
+  "properties": {
+    "AUTH_TOKEN": { "type": "string", "minLength": 32 },
+    "WORKER_CLOUDFLARE_URL": { "type": "string", "format": "uri" },
+    "WORKER_BEAM_URL": { "type": "string", "format": "uri" },
+    "SECRET_BEAM_TOKEN": { "type": "string", "minLength": 1 },
+    "LLM_CHAT_COMPLETIONS_API_KEY": { "type": "string", "minLength": 1 }
+  }
+}
