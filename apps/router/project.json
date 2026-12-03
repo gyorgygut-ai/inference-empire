@@ -110,6 +110,26 @@
         "args": "-c wrangler.tinysd.toml --port=\"$DEV_ROUTER_TINYSD_PORT\" --inspector-port \"$DEV_ROUTER_TINYSD_INSPECTOR_PORT\" --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/tinysd"
       }
     },
+    "dev-tinysd-local": {
+      "executor": "dotenvx:run-commands",
+      "continuous": true,
+      "cache": false,
+      "readyWhen": {
+        "url": "http://localhost:{env.DEV_ROUTER_TINYSD_PORT}"
+      },
+      "dependsOn": ["predev"],
+      "options": {
+        "cwd": "apps/router",
+        "env": {
+          "AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_AUTH_TOKEN}",
+          "WORKER_BEAM_URL": "http://127.0.0.1:1/generate",
+          "SECRET_BEAM_TOKEN": "${SECRET_BEAM_TOKEN}",
+          "CLOUDFLARE_INCLUDE_PROCESS_ENV": "true"
+        },
+        "command": "npx wrangler dev",
+        "args": "-c wrangler.tinysd.toml --port=\"$DEV_ROUTER_TINYSD_PORT\" --inspector-port \"$DEV_ROUTER_TINYSD_INSPECTOR_PORT\" --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/tinysd-direct"
+      }
+    },
     "dev-openai-gpt-oss-20b": {
       "executor": "dotenvx:run-commands",
       "continuous": true,
