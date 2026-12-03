@@ -141,8 +141,8 @@ describe("voice realtime worker HTTP contract", () => {
   })
 
   it("rejects session requests for voices outside the catalog", async () => {
-    const originalTarget = config.voiceChatTarget
-    config.voiceChatTarget = "dev"
+    const originalTarget = config.apuTarget
+    config.apuTarget = "dev"
     try {
       const response = await createVoiceSession(new Request("http://localhost/api/voice/session", {
         method: "POST",
@@ -152,7 +152,7 @@ describe("voice realtime worker HTTP contract", () => {
       expect(response.status).toBe(400)
       expect(await response.json()).toEqual({ error: "Voice is not available for this target" })
     } finally {
-      config.voiceChatTarget = originalTarget
+      config.apuTarget = originalTarget
     }
   })
 })

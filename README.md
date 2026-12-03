@@ -12,4 +12,4 @@
 **Production URLs**:
 
 - **Image Gen UI**: [face-value.gyorgygutai.dev](https://face-value.gyorgygutai.dev)
-- ~~**Voice Chat UI**: [voice-chat.gyorgygutai.dev](https://voice-chat.gyorgygutai.dev)~~
+- ~~**APU**: [voice-chat.gyorgygutai.dev](https://voice-chat.gyorgygutai.dev)~~

@@ -16,4 +16,4 @@ const prefixSchema = <const Prefix extends string, Shape extends z.ZodRawShape>(
 }
 
 export const faceValueSchema = prefixSchema('SECRET_FACE_VALUE_', vercelSchema)
-export const voiceChatSchema = prefixSchema('SECRET_VOICE_CHAT_', vercelSchema)
+export const apuSchema = prefixSchema('SECRET_APU_', vercelSchema)

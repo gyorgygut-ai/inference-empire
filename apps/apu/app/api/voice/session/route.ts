@@ -23,12 +23,12 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid voice session request" }, { status: 400, headers: { "X-Voice-Trace-Id": traceId } })
   }
 
-  if (!config.voiceChatTarget) {
+  if (!config.apuTarget) {
     console.info("[voice-trace]", JSON.stringify({ traceId, event: "next.session.validation", result: "target_missing", status: 503 }))
-    return Response.json({ error: "Voice Chat target is not configured" }, { status: 503, headers: { "X-Voice-Trace-Id": traceId } })
+    return Response.json({ error: "APU target is not configured" }, { status: 503, headers: { "X-Voice-Trace-Id": traceId } })
   }
 
-  const availableVoices = resolveAvailableForTarget(config.voiceChatTarget, voiceCatalog)
+  const availableVoices = resolveAvailableForTarget(config.apuTarget, voiceCatalog)
   const session = parsed.data.session ?? voiceSchema.shape.realtime_session.unwrap().parse({})
   const requestedVoice = session.voice ?? voiceSchema.shape.realtime_session.unwrap().parse({}).voice
   const selectedVoice = voiceIdSchema.safeParse(requestedVoice)

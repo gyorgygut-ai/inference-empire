@@ -9,6 +9,6 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["apps/voice-chat/tests/**/*.test.ts"],
+    include: ["apps/apu/tests/**/*.test.ts"],
   },
 })

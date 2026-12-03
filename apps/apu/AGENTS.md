@@ -1,4 +1,4 @@
-# Voice Chat
+# APU
 
 NextJS app for realtime voice chat.
 
@@ -29,11 +29,11 @@ NextJS app for realtime voice chat.
 **{projectRoot} files**:
 
 - `./app/page.tsx`: only `CenteredLayout`
-- `./chat/shell/CenteredLayout.tsx`: full-width centered voice-chat content
+- `./chat/shell/CenteredLayout.tsx`: full-width centered APU voice-chat content
 - `@inference/ui/components/Draggable`: generic draggable and activatable wrapper
 - `./chat/realtime/RealtimeVoiceSession.tsx`: keyed realtime client session
 - `./config.ts`: server-only validated application environment
-- `./config.schema.ts`: Voice Chat application environment contract
+- `./config.schema.ts`: APU application environment contract
 - `./chat/realtime/fastRtcAdapter.ts`: voice worker adapter
 - `./chat/parts/`: a `part factory` per file
 - `./messages/`: vocabulary entrypoint (re-exports default locale)
@@ -67,7 +67,7 @@ NextJS app for realtime voice chat.
 **Problem**: Start and control a realtime voice conversation.
 
 **Approach**:
-- Read and validate Voice Chat server environment through `config.ts`; app routes must not access `process.env` directly
+- Read and validate APU server environment through `config.ts`; app routes must not access `process.env` directly
 - Call `connect` to start a session and establish WebRTC
 - Call `disconnect` to close the session
 - Show connection status and conversation mode from adapter events

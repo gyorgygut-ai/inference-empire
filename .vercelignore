@@ -4,6 +4,6 @@
 /apps/router/.netlify/
 /apps/workers/voice/hf-cache/
 /apps/face-value/.next/
-/apps/voice-chat/.next/
+/apps/apu/.next/
 /.ruff_cache/
 /.pytest_cache/

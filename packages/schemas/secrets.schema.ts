@@ -6,7 +6,7 @@ import { api as beamSchema } from './env/beam.schema'
 import { api as modalSchema } from './env/modal.schema'
 import { api as runpodSchema } from './env/runpod.schema'
 import { api as cloudflareSchema } from './env/cloudflare.schema'
-import { faceValueSchema, voiceChatSchema } from './env/vercelApps.schema'
+import { apuSchema, faceValueSchema } from './env/vercelApps.schema'
 
 export const secretsSchema = z.object({
   ...r2Schema.shape,
@@ -17,7 +17,7 @@ export const secretsSchema = z.object({
   ...runpodSchema.shape,
   ...cloudflareSchema.shape,
   ...faceValueSchema.shape,
-  ...voiceChatSchema.shape,
+  ...apuSchema.shape,
 }).partial()
 
 export const devSecretsSchema = z.object({
@@ -36,7 +36,7 @@ export const deploySecretsSchema = z.object({
   ...runpodSchema.shape,
   ...cloudflareSchema.shape,
   ...faceValueSchema.shape,
-  ...voiceChatSchema.shape,
+  ...apuSchema.shape,
 })
 
 export type WorkspaceSecrets = z.infer<typeof secretsSchema>

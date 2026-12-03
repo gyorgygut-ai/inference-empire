@@ -1,6 +1,6 @@
 {
-  "name": "Voice Chat",
-  "short_name": "Voice Chat",
+  "name": "APU",
+  "short_name": "APU",
   "description": "A realtime voice conversation",
   "start_url": "/",
   "display": "standalone",

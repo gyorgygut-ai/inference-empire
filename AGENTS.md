@@ -98,15 +98,15 @@
     -> produces `presigned_url`
 - ping `get-vercel-url.ts(SECRET_FACE_VALUE_VERCEL_PROJECT_ID)` suceeds
 
-**Task**: `voice-chat:dev`
+**Task**: `apu:dev`
 
 - ping `http://127.0.0.1:${DEV_VOICE_WORKER_PORT}` suceeds
-- ping `http://127.0.0.1:${DEV_VOICE_CHAT_PORT}` suceeds
+- ping `http://127.0.0.1:${DEV_APU_PORT}` suceeds
 
-**Task**: `voice-chat:deploy`
+**Task**: `apu:deploy`
 
 - ping `get-beam-url.ts(worker-voice)` suceeds
-- ping `get-vercel-url.ts(SECRET_VOICE_CHAT_VERCEL_PROJECT_ID)` suceeds
+- ping `get-vercel-url.ts(SECRET_APU_VERCEL_PROJECT_ID)` suceeds
 
 ---
 

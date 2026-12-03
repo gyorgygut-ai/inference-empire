@@ -39,7 +39,7 @@
         "awesome": 15000
       }
     },
-    "voice-chat": {
+    "apu": {
       "time_to_respond": {
         "path": "/",
         "percentile": 50,

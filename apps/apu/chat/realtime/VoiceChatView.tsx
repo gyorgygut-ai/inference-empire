@@ -8,7 +8,7 @@ import { VoiceDial } from "@/chat/voices/VoiceDial"
 import { RealtimeVoiceSession } from "./RealtimeVoiceSession"
 
 export const VoiceChatView = () => {
-  const target = availabilityTargetSchema.parse(process.env.NEXT_PUBLIC_VOICE_CHAT_TARGET)
+  const target = availabilityTargetSchema.parse(process.env.NEXT_PUBLIC_APU_TARGET)
   const availableVoices = resolveAvailableForTarget(target, voiceCatalog)
   const [voice, setVoice] = useState<VoiceId>(() => {
     const [firstVoice] = availableVoices

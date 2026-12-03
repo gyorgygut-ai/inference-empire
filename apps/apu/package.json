@@ -1,5 +1,5 @@
 {
-  "name": "voice-chat",
+  "name": "apu",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "build:manifest": "node --experimental-strip-types scripts/generate-manifest.mjs",
     "dev": "npm run build:manifest && next dev",
     "start": "next start",
-    "build": "export NODE_ENV=production && export NEXT_PUBLIC_VOICE_CHAT_TARGET=deploy && npm run build:manifest && next build",
+    "build": "export NODE_ENV=production && export NEXT_PUBLIC_APU_TARGET=deploy && npm run build:manifest && next build",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "test:run": "echo 'no tests'"

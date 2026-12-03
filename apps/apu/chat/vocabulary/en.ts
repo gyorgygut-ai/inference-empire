@@ -1,6 +1,6 @@
 export const vocabulary = {
   meta: {
-    name: "Voice Chat",
+    name: "APU",
     description: "A realtime voice conversation",
   },
   voice: {
