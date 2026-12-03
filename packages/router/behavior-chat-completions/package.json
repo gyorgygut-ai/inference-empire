@@ -1,0 +1,13 @@
+{
+  "name": "router-behavior-chat-completions",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "dependencies": {
+    "router-routing-options": "*",
+    "router-routing-strategies": "*",
+    "zod": "^4.6.5"
+  }
+}

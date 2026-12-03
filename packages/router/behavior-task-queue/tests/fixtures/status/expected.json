@@ -1,0 +1,4 @@
+{
+  "upstream": { "status": "COMPLETED", "output": { "artifact": { "presigned_url": "https://artifacts.example/result.png" } } },
+  "output": { "status": "COMPLETED", "output": { "artifact": { "presigned_url": "https://artifacts.example/result.png" } } }
+}

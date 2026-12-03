@@ -1,0 +1,5 @@
+{
+  "request": { "model": "flux2", "prompt": "a red fox" },
+  "options": { "flux2": ["beam", "cloudflare"] },
+  "artifacts": [{ "artifact": { "presigned_url": "https://artifacts.example/fox.png" } }]
+}

@@ -1,0 +1,8 @@
+{
+  "option": "beam",
+  "created": 1800000000,
+  "output": {
+    "created": 1800000000,
+    "data": [{ "url": "https://artifacts.example/edited.png" }]
+  }
+}

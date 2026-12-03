@@ -1,0 +1,20 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "router-routing-strategies",
+  "projectType": "library",
+  "sourceRoot": "packages/router/routing-strategies/src",
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": { "command": "npx tsc --noEmit --project {projectRoot}/tsconfig.json" }
+    },
+    "test-unit": {
+      "executor": "nx:run-commands",
+      "options": { "command": "npx vitest run --config {projectRoot}/vitest.config.mts" }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": { "command": "npx oxlint {projectRoot}" }
+    }
+  }
+}

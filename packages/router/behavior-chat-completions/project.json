@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "router-behavior-chat-completions",
+  "projectType": "library",
+  "sourceRoot": "packages/router/behavior-chat-completions/src",
+  "targets": {
+    "prebuild": {
+      "executor": "nx:noop",
+      "dependsOn": [{ "projects": ["schemas"], "target": "build-ts", "options": "forward" }],
+      "options": {
+        "source": "packages/schemas/api/chat-completions.schema.json",
+        "out": "packages/router/behavior-chat-completions/dist/api.schema.ts"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["prebuild"],
+      "options": { "command": "npx tsc --noEmit --project {projectRoot}/tsconfig.json" }
+    },
+    "test-unit": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["prebuild"],
+      "options": { "command": "npx vitest run --config {projectRoot}/vitest.config.mts" }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": { "command": "npx oxlint {projectRoot}" }
+    }
+  }
+}

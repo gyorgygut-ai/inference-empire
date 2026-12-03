@@ -8,6 +8,32 @@ import { jsonSchemaToZod } from 'x-to-zod'
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+function mergeSchema(target: Record<string, unknown>, source: Record<string, unknown>) {
+  for (const [key, value] of Object.entries(source)) {
+    if (key === 'allOf') {continue}
+    if (key === 'required' && Array.isArray(target.required) && Array.isArray(value)) {
+      target.required = [...new Set([...target.required, ...value])]
+      continue
+    }
+    if (isRecord(target[key]) && isRecord(value)) {
+      target[key] = mergeSchema({ ...target[key] }, value)
+      continue
+    }
+    target[key] = value
+  }
+  return target
+}
+
+function flattenAllOf(schema: Record<string, unknown>): Record<string, unknown> {
+  let result: Record<string, unknown> = {}
+  if (Array.isArray(schema.allOf)) {
+    for (const branch of schema.allOf) {
+      if (isRecord(branch)) {result = mergeSchema(result, flattenAllOf(branch))}
+    }
+  }
+  return mergeSchema(result, schema)
+}
+
 const readVoiceCatalog = (source: Record<string, unknown>) => {
   if (source['x-voice-catalog'] === undefined) {
     return undefined
@@ -56,10 +82,9 @@ async function generate(schemaPath: string, outPath: string) {
     throw new Error('schema source must be an object')
   }
   const voiceCatalog = readVoiceCatalog(source)
-  const schemaSource = { ...source }
-  delete schemaSource['x-voice-catalog']
-  const resolved = await $RefParser.dereference(schemaSource)
-  const schema = JSON.parse(JSON.stringify(resolved))
+  const resolved = await $RefParser.dereference(schemaPath)
+  const schema = flattenAllOf(JSON.parse(JSON.stringify(resolved)))
+  delete schema['x-voice-catalog']
   const code = jsonSchemaToZod(schema, {
     name: 'api',
     module: 'esm',

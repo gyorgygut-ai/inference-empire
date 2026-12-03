@@ -1,0 +1,9 @@
+{
+  "option": "groq/model-a",
+  "output": {
+    "id": "chatcmpl-test",
+    "object": "chat.completion",
+    "model": "gpt-idk-666",
+    "choices": []
+  }
+}

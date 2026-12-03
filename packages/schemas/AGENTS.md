@@ -2,10 +2,11 @@
 
 **Source of Truth**:
 
-- `env/*.schema.json`, `workers/*.schema.json`, and `performance/*.schema.json` are the language-agnostic source of truth, including the root `.env` contract and shared performance-budget contract.
+- `api/*.schema.json`, `env/*.schema.json`, `workers/*.schema.json`, and `performance/*.schema.json` are the language-agnostic source of truth, including API-surface contracts, the root `.env` contract, worker contracts, and the shared performance-budget contract.
 - The tracked root `.env` has a matching schema at `env/.env.schema.json`.
 - Validate values after dotenvx decrypts the encrypted entries. `.env` values are static; do not use command substitutions or generate credentials at runtime.
 - Keep provider and worker contract files flat inside their respective directories.
+- API-surface contracts live flat inside `api/`. Reuse `api/base.schema.json` for the shared `input` and `output` contract; each surface defines its own input and output schemas. Keep the existing worker schemas authoritative for worker-specific input and output.
 - Generated TypeScript and Python files are outputs; never edit them by hand.
 - The generated TypeScript performance-budget contract is output under `packages/budgets/src/`; never edit it by hand.
 
@@ -22,6 +23,7 @@
 
 - `router:prebuild` generates the TypeScript contracts into `apps/router/dist/`.
 - `worker-{family}:prebuild` generates the Pydantic contract inside that worker project.
+- API packages generate TypeScript contracts from `api/*.schema.json` into package-local ignored `dist/` outputs.
 - Worker `prebuild` generates Pydantic modules into worker-local `dist/`; these generated files are ignored and included in deployment bundles. Import them from `dist.*`; do not hand-edit generated files.
 
 ```json

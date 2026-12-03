@@ -1,0 +1,9 @@
+{
+  "request": {
+    "model": "gpt-idk-666",
+    "messages": [{ "role": "user", "content": "Hi" }]
+  },
+  "options": {
+    "gpt-idk-666": ["groq/model-a", "provider-b/model-a"]
+  }
+}

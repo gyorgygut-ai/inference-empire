@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VideosApi",
+  "allOf": [{ "$ref": "base.schema.json" }],
+  "properties": {
+    "input": { "$ref": "#/$defs/Input" },
+    "output": { "$ref": "#/$defs/Output" }
+  },
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "required": ["model", "prompt"],
+      "properties": {
+        "model": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "Output": {
+      "type": "object",
+      "required": ["id", "object", "status"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "object": { "const": "video" },
+        "status": { "enum": ["queued", "in_progress", "completed", "failed"] },
+        "url": { "type": "string", "format": "uri" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

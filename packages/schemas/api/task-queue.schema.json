@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TaskQueueApi",
+  "allOf": [{ "$ref": "base.schema.json" }],
+  "properties": {
+    "input": { "$ref": "#/$defs/Input" },
+    "output": { "$ref": "#/$defs/Output" }
+  },
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "required": ["input"],
+      "properties": { "input": { "type": "object" } },
+      "additionalProperties": false
+    },
+    "Output": {
+      "oneOf": [
+        { "$ref": "#/$defs/QueueResponse" },
+        { "$ref": "#/$defs/StatusResponse" }
+      ]
+    },
+    "TaskStatus": {
+      "enum": ["PENDING", "PROCESSING", "COMPLETED", "FAILED", "CANCELLED"]
+    },
+    "QueueResponse": {
+      "type": "object",
+      "required": ["task_id"],
+      "properties": { "task_id": { "type": "string", "minLength": 1 } },
+      "additionalProperties": false
+    },
+    "StatusResponse": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "$ref": "#/$defs/TaskStatus" },
+        "output": { "type": "object" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

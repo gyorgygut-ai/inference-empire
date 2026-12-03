@@ -1,0 +1,5 @@
+{
+  "request": { "model": "flux2", "prompt": "add a red scarf", "image": "aW1hZ2U=" },
+  "options": { "flux2": ["beam", "cloudflare"] },
+  "artifacts": [{ "artifact": { "presigned_url": "https://artifacts.example/edited.png" } }]
+}
