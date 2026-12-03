@@ -112,7 +112,6 @@
       "dependsOn": [
         "prebuild",
         { "projects": ["worker-stt"], "target": "stub-beam", "waitFor": "ready" },
-        { "projects": ["worker-llm"], "target": "stub-beam", "waitFor": "ready" },
         { "projects": ["worker-tts"], "target": "stub-beam", "waitFor": "ready" }
       ],
       "options": {
@@ -126,10 +125,6 @@
           "REAL_LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
           "REAL_LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
           "REAL_LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
-          "STUB_LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_LLM_WORKER_PORT}",
-          "STUB_LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
-          "STUB_LLM_CHAT_COMPLETIONS_MODEL": "configured",
-          "STUB_LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "REAL_TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_STUB_PORT}",
           "REAL_TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
           "STUB_TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_STUB_PORT}",
@@ -207,7 +202,6 @@
       "dependsOn": [
         "predev",
         { "projects": ["worker-stt"], "target": "stub-beam", "waitFor": "ready" },
-        { "projects": ["worker-llm"], "target": "stub-beam", "waitFor": "ready" },
         { "projects": ["worker-tts"], "target": "stub-beam", "waitFor": "ready" }
       ],
       "readyWhen": {
@@ -220,9 +214,9 @@
           "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
-          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
-          "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_LLM_WORKER_PORT}",
-          "LLM_CHAT_COMPLETIONS_MODEL": "configured",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
+          "LLM_CHAT_COMPLETIONS_API_URL": "${LLM_CHAT_COMPLETIONS_API_URL}",
+          "LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
           "LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
           "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_STUB_PORT}",

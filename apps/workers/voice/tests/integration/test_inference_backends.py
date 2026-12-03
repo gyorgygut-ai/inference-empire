@@ -1,5 +1,3 @@
-import base64
-import io
 import os
 import wave
 from dataclasses import dataclass
@@ -40,9 +38,11 @@ BACKENDS = {
             "/v1/audio/transcriptions",
         ),
         llm=Service(
-            os.environ["STUB_LLM_CHAT_COMPLETIONS_API_URL"].rstrip("/"),
-            os.environ["STUB_LLM_CHAT_COMPLETIONS_API_KEY"],
+            os.environ["REAL_LLM_CHAT_COMPLETIONS_API_URL"].rstrip("/"),
+            os.environ["REAL_LLM_CHAT_COMPLETIONS_API_KEY"],
             "/v1/chat/completions",
+            os.environ["REAL_LLM_CHAT_COMPLETIONS_MODEL"],
+            int(os.environ["REAL_LLM_CHAT_COMPLETIONS_MAX_TOKENS"]),
         ),
         tts=Service(
             os.environ["STUB_TTS_AUDIO_SPEECH_API_URL"].rstrip("/"),
@@ -79,10 +79,8 @@ def backend(request) -> Backend:
     return BACKENDS[request.param]
 
 
-@pytest.mark.parametrize("service_name", ["stt", "llm", "tts"])
+@pytest.mark.parametrize("service_name", ["stt", "tts"])
 def test_dependency_health_is_ok(backend: Backend, service_name: str) -> None:
-    if service_name == "llm" and not backend.is_stub:
-        pytest.skip("Groq does not expose a worker-style health endpoint")
     service = getattr(backend, service_name)
     response = httpx.get(f"{service.url}/health", timeout=10)
 
@@ -90,7 +88,7 @@ def test_dependency_health_is_ok(backend: Backend, service_name: str) -> None:
     assert response.json() == {"status": "ok"}
 
 
-@pytest.mark.parametrize("service_name", ["stt", "llm", "tts"])
+@pytest.mark.parametrize("service_name", ["stt", "tts"])
 def test_dependency_rejects_invalid_bearer_token(
     backend: Backend, service_name: str
 ) -> None:
@@ -103,16 +101,6 @@ def test_dependency_rejects_invalid_bearer_token(
             files={"file": ("test.wav", b"RIFF", "audio/wav")},
             timeout=15,
         )
-    elif service_name == "llm":
-        response = httpx.post(
-            f"{service.url}{service.path}",
-            headers={"Authorization": "Bearer invalid"},
-            json={
-                "model": service.model,
-                "messages": [{"role": "user", "content": "test"}],
-            },
-            timeout=15,
-        )
     else:
         response = httpx.post(
             f"{service.url}{service.path}",
@@ -120,7 +108,7 @@ def test_dependency_rejects_invalid_bearer_token(
             json={
                 "model": "configured",
                 "input": "test",
-                "response_format": "wav",
+                "response_format": "pcm",
             },
             timeout=15,
         )
@@ -174,7 +162,7 @@ def test_llm_returns_completion_for_transcript(backend: Backend) -> None:
     assert response.json()["choices"][0]["message"]["content"].strip()
 
 
-def test_tts_returns_non_silent_24khz_wav(backend: Backend) -> None:
+def test_tts_streams_non_silent_24khz_pcm(backend: Backend) -> None:
     response = httpx.post(
         f"{backend.tts.url}{backend.tts.path}",
         headers={"Authorization": f"Bearer {backend.tts.token}"},
@@ -182,26 +170,15 @@ def test_tts_returns_non_silent_24khz_wav(backend: Backend) -> None:
             "model": "configured",
             "input": "Fixture reply",
             "voice": "alloy",
-            "response_format": "wav",
+            "response_format": "pcm",
         },
         timeout=120,
     )
 
     assert response.status_code == 200, response.text
-    result = response.json()
-    assert result["format"] == "wav"
-    assert result["sample_rate"] == SAMPLE_RATE
-
-    wav_bytes = base64.b64decode(result["audio_base64"], validate=True)
-    with wave.open(io.BytesIO(wav_bytes), "rb") as audio:
-        assert (audio.getframerate(), audio.getnchannels(), audio.getsampwidth()) == (
-            SAMPLE_RATE,
-            1,
-            2,
-        )
-        samples = np.frombuffer(
-            audio.readframes(audio.getnframes()), dtype="<i2"
-        ).astype(np.float64)
+    assert response.headers["content-type"].startswith("audio/pcm")
+    assert int(response.headers["x-sample-rate"]) == SAMPLE_RATE
+    samples = np.frombuffer(response.content, dtype="<i2").astype(np.float64)
 
     assert samples.size > 0
     assert float(np.sqrt(np.mean(np.square(samples)))) > 32
