@@ -6,6 +6,7 @@ import { expectImage, generateImage, inferenceTimeout, pingFrontend, pingRouter,
 
 const env = { ...configSchema.parse(process.env), ...devSecretsSchema.parse(process.env) }
 const routerUrl = `http://127.0.0.1:${env.DEV_ROUTER_FLUX2_PORT}`
+const imageEditsRouterUrl = `http://127.0.0.1:${env.DEV_ROUTER_FLUX2_IMAGE_EDITS_PORT}`
 
 test('worker-flux2 accepts an authenticated ping', () => pingWorker('worker-flux2', env.SECRET_BEAM_TOKEN))
 
@@ -15,9 +16,9 @@ test('flux2 /q produces a downloadable image with its own token', { timeout: inf
 })
 
 test('flux2 image edits produces a downloadable image', { timeout: inferenceTimeout + 60000 }, async () => {
-  const response = await fetch(`${routerUrl}/v1/images/edits`, {
+  const response = await fetch(`${imageEditsRouterUrl}/v1/images/edits`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${env.ROUTER_FLUX2_AUTH_TOKEN}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${env.ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: 'flux2',
       prompt: 'add a blue hat',
@@ -28,6 +29,16 @@ test('flux2 image edits produces a downloadable image', { timeout: inferenceTime
   expect(response.ok, `image edit HTTP ${response.status}: ${await response.clone().text()}`).toBe(true)
   const body = z.object({ data: z.array(z.object({ url: z.url() })).min(1) }).parse(await response.json())
   await expectImage(body.data[0].url)
+})
+
+test('flux2 image-edit router rejects the task-queue router token', async () => {
+  const response = await fetch(`${imageEditsRouterUrl}/v1/images/edits`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.ROUTER_FLUX2_AUTH_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'flux2', prompt: 'edit', image: 'aW1hZ2U=' }),
+  })
+  expect(response.status).toBe(401)
+  expect(await response.json()).toEqual({ error: 'Unauthorized' })
 })
 
 test('face-value dev can reach its flux2 router', () => pingRouter(routerUrl, env.ROUTER_FLUX2_AUTH_TOKEN))

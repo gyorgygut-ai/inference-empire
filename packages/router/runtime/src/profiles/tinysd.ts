@@ -1,18 +1,9 @@
-import { imageGenerationRoutes } from 'router-behavior-image-generations'
-import { inferWorkerArtifacts, taskQueueRoutes } from 'router-behavior-task-queue'
-import { parseRoutingOptions } from 'router-routing-options'
+import { taskQueueRoutes } from 'router-behavior-task-queue'
 import { api as tinySdApi } from '../../dist/tiny_sd.schema'
-import { readConfig, type RouterEnv, type RuntimeConfig } from '../config'
+import { readConfig, type RouterEnv } from '../config'
 import { createRouter } from '../router'
 
-const routes = {
-  ...taskQueueRoutes(tinySdApi, 'beam'),
-  ...imageGenerationRoutes<RuntimeConfig>(
-    parseRoutingOptions({ tinysd: ['beam'] }),
-    (option, input, config, count) => inferWorkerArtifacts(option, input, config, count),
-  ),
-}
-
+const routes = taskQueueRoutes(tinySdApi, 'beam')
 const router = createRouter(routes, readConfig)
 
 export default {

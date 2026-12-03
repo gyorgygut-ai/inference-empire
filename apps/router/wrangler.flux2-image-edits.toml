@@ -1,0 +1,8 @@
+name = "router_flux2_image_edits"
+main = "../../packages/router/runtime/src/profiles/flux2-image-edits.ts"
+compatibility_date = "2026-10-07"
+workers_dev = true
+tsconfig = "tsconfig.json"
+
+[observability]
+enabled = true

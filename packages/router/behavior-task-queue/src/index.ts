@@ -15,6 +15,7 @@ export interface WorkerConfig {
   beamUrl?: string
   beamToken?: string
   cloudflareUrl?: string
+  cloudflareToken?: string
 }
 
 export interface WorkerStrategy {
@@ -74,7 +75,7 @@ export function createWorkerStrategy(provider: WorkerProvider, config: WorkerCon
     return fetchImpl(request)
   }
 
-  const headers = { Authorization: `Bearer ${config.routerToken}` }
+  const headers = { Authorization: `Bearer ${config.cloudflareToken ?? config.routerToken}` }
   return {
     async pushToTaskQueue(input) {
       const response = await fetchWorker('/generate', {

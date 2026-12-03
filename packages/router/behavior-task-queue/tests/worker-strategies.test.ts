@@ -30,6 +30,29 @@ describe('worker task execution', () => {
     expect(completed).toEqual({ status: 'COMPLETED', output: { artifact: { presigned_url: 'https://artifacts.example/image.png' } } })
   })
 
+  it('uses the upstream Cloudflare token when it differs from the router ingress token', async () => {
+    const requests: Request[] = []
+    const fetchImpl: typeof fetch = async (input, init) => {
+      requests.push(new Request(input, init))
+      return requests.length === 1
+        ? Response.json({ task_id: 'cf-task' }, { status: 202 })
+        : Response.json({ status: 'COMPLETED', output: {} })
+    }
+    const strategy = createWorkerStrategy('cloudflare', {
+      ...config,
+      routerToken: 'image-edits-ingress-token',
+      cloudflareToken: 'flux2-worker-token',
+    }, fetchImpl)
+
+    await strategy.pushToTaskQueue({ prompt: 'hat', input_image: 'aW1hZ2U=' })
+    await strategy.fetchTaskStatus('cf-task')
+
+    expect(requests.map(request => request.headers.get('Authorization'))).toEqual([
+      'Bearer flux2-worker-token',
+      'Bearer flux2-worker-token',
+    ])
+  })
+
   it('maps Beam task statuses and returns its task output', async () => {
     const calls: string[] = []
     const responses = [

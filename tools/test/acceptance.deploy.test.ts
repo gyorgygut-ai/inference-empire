@@ -36,7 +36,13 @@ test('deployed worker-flux2 accepts an authenticated ping', () => pingWorker('wo
 
 test('deployed worker-tiny_sd accepts an authenticated ping', () => pingWorker('worker-tiny_sd', env.SECRET_BEAM_TOKEN))
 
-for (const routerName of ['router_flux2', 'router_tinysd', 'router_openai_gpt_oss_20b']) {
+for (const routerName of [
+  'router_flux2',
+  'router_flux2_image_edits',
+  'router_tinysd',
+  'router_tinysd_image_generations',
+  'router_openai_gpt_oss_20b',
+]) {
   test(`deployed ${routerName} serves public readiness`, async () => {
     const response = await fetch(deployedUrl('cf-worker', routerName), { signal: AbortSignal.timeout(30000) })
     expect(response.status).toBe(200)
@@ -59,6 +65,71 @@ test('deployed tinysd /q rejects the flux2 token', async () => {
   const response = await queueWithToken(deployedUrl('cf-worker', 'router_tinysd'), env.ROUTER_FLUX2_AUTH_TOKEN)
   expect(response.status).toBe(401)
   expect(await response.json()).toEqual({ error: 'Unauthorized' })
+})
+
+test('deployed Flux2 image-edit router rejects the task-queue token', async () => {
+  const response = await fetch(`${deployedUrl('cf-worker', 'router_flux2_image_edits')}/v1/images/edits`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.ROUTER_FLUX2_AUTH_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'flux2', prompt: 'edit', image: 'aW1hZ2U=' }),
+    signal: AbortSignal.timeout(30000),
+  })
+  expect(response.status).toBe(401)
+  expect(await response.json()).toEqual({ error: 'Unauthorized' })
+})
+
+test('deployed Flux2 task-queue router does not expose image edits', async () => {
+  const response = await fetch(`${deployedUrl('cf-worker', 'router_flux2')}/v1/images/edits`, {
+    headers: { Authorization: `Bearer ${env.ROUTER_FLUX2_AUTH_TOKEN}` },
+    signal: AbortSignal.timeout(30000),
+  })
+  expect(response.status).toBe(404)
+  expect(await response.json()).toEqual({ error: 'Not Found' })
+})
+
+test('deployed Flux2 image edits produces a downloadable image', { timeout: inferenceTimeout + 60000 }, async () => {
+  const response = await fetch(`${deployedUrl('cf-worker', 'router_flux2_image_edits')}/v1/images/edits`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'flux2',
+      prompt: 'add a blue hat',
+      image: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p1sAAAAASUVORK5CYII=',
+    }),
+    signal: AbortSignal.timeout(inferenceTimeout),
+  })
+  expect(response.ok, `image edit HTTP ${response.status}: ${await response.clone().text()}`).toBe(true)
+  const body = z.object({ data: z.array(z.object({ url: z.url() })).min(1) }).parse(await response.json())
+  await expectImage(body.data[0].url)
+})
+
+test('deployed TinySD image-generation router rejects the task-queue token', async () => {
+  const response = await fetch(`${deployedUrl('cf-worker', 'router_tinysd_image_generations')}/v1/images/generations`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.ROUTER_TINYSD_AUTH_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'tinysd', prompt: 'a red square' }),
+    signal: AbortSignal.timeout(30000),
+  })
+  expect(response.status).toBe(401)
+  expect(await response.json()).toEqual({ error: 'Unauthorized' })
+})
+
+test('deployed TinySD image generations produces a downloadable image', { timeout: inferenceTimeout + 60000 }, async () => {
+  const response = await fetch(`${deployedUrl('cf-worker', 'router_tinysd_image_generations')}/v1/images/generations`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ model: 'tinysd', prompt: 'a red square' }),
+    signal: AbortSignal.timeout(inferenceTimeout),
+  })
+  expect(response.ok, `image generation HTTP ${response.status}: ${await response.clone().text()}`).toBe(true)
+  const body = z.object({ data: z.array(z.object({ url: z.url() })).min(1) }).parse(await response.json())
+  await expectImage(body.data[0].url)
 })
 
 test('deployed GPT-OSS router rejects an invalid token', async () => {

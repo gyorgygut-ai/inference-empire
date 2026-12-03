@@ -31,6 +31,20 @@
         "command": "kill-port \"$DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT\" \"$DEV_ROUTER_OPENAI_GPT_OSS_20B_INSPECTOR_PORT\""
       }
     },
+    "predev-flux2-image-edits": {
+      "executor": "dotenvx:run-commands",
+      "dependsOn": ["predev"],
+      "options": {
+        "command": "kill-port \"$DEV_ROUTER_FLUX2_IMAGE_EDITS_PORT\" \"$DEV_ROUTER_FLUX2_IMAGE_EDITS_INSPECTOR_PORT\""
+      }
+    },
+    "predev-tinysd-image-generations": {
+      "executor": "dotenvx:run-commands",
+      "dependsOn": ["predev"],
+      "options": {
+        "command": "kill-port \"$DEV_ROUTER_TINYSD_IMAGE_GENERATIONS_PORT\" \"$DEV_ROUTER_TINYSD_IMAGE_GENERATIONS_INSPECTOR_PORT\""
+      }
+    },
     "prebuild": {
       "executor": "nx:noop",
       "dependsOn": ["router-runtime:prebuild"]
@@ -134,12 +148,74 @@
         "args": "-c wrangler.openai-gpt-oss-20b.toml --port=\"$DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT\" --inspector-port \"$DEV_ROUTER_OPENAI_GPT_OSS_20B_INSPECTOR_PORT\" --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/openai-gpt-oss-20b"
       }
     },
+    "dev-flux2-image-edits": {
+      "executor": "dotenvx:run-commands",
+      "continuous": true,
+      "cache": false,
+      "readyWhen": {
+        "url": "http://localhost:{env.DEV_ROUTER_FLUX2_IMAGE_EDITS_PORT}"
+      },
+      "dependsOn": ["predev-flux2-image-edits", "worker-flux2:dev-cloudflare"],
+      "options": {
+        "cwd": "apps/router",
+        "env": {
+          "AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN}",
+          "WORKER_CLOUDFLARE_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
+          "WORKER_CLOUDFLARE_URL": "http://localhost:${DEV_WORKER_FLUX2_CLOUDFLARE_PORT}",
+          "CLOUDFLARE_INCLUDE_PROCESS_ENV": "true"
+        },
+        "command": "npx wrangler dev",
+        "args": "-c wrangler.flux2-image-edits.toml --port=\"$DEV_ROUTER_FLUX2_IMAGE_EDITS_PORT\" --inspector-port \"$DEV_ROUTER_FLUX2_IMAGE_EDITS_INSPECTOR_PORT\" --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/flux2-image-edits"
+      }
+    },
+    "dev-tinysd-image-generations": {
+      "executor": "dotenvx:run-commands",
+      "continuous": true,
+      "cache": false,
+      "readyWhen": {
+        "url": "http://localhost:{env.DEV_ROUTER_TINYSD_IMAGE_GENERATIONS_PORT}"
+      },
+      "dependsOn": ["predev-tinysd-image-generations", "worker-tiny_sd:deploy-beam"],
+      "options": {
+        "cwd": "apps/router",
+        "env": {
+          "AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN}",
+          "WORKER_BEAM_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-tiny_sd)",
+          "SECRET_BEAM_TOKEN": "${SECRET_BEAM_TOKEN}",
+          "CLOUDFLARE_INCLUDE_PROCESS_ENV": "true"
+        },
+        "command": "npx wrangler dev",
+        "args": "-c wrangler.tinysd-image-generations.toml --port=\"$DEV_ROUTER_TINYSD_IMAGE_GENERATIONS_PORT\" --inspector-port \"$DEV_ROUTER_TINYSD_IMAGE_GENERATIONS_INSPECTOR_PORT\" --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/tinysd-image-generations"
+      }
+    },
+    "dev-tinysd-image-generations-local": {
+      "executor": "dotenvx:run-commands",
+      "continuous": true,
+      "cache": false,
+      "readyWhen": {
+        "url": "http://localhost:{env.DEV_ROUTER_TINYSD_IMAGE_GENERATIONS_PORT}"
+      },
+      "dependsOn": ["predev-tinysd-image-generations"],
+      "options": {
+        "cwd": "apps/router",
+        "env": {
+          "AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN}",
+          "WORKER_BEAM_URL": "http://127.0.0.1:1/generate",
+          "SECRET_BEAM_TOKEN": "${SECRET_BEAM_TOKEN}",
+          "CLOUDFLARE_INCLUDE_PROCESS_ENV": "true"
+        },
+        "command": "npx wrangler dev",
+        "args": "-c wrangler.tinysd-image-generations.toml --port=\"$DEV_ROUTER_TINYSD_IMAGE_GENERATIONS_PORT\" --inspector-port \"$DEV_ROUTER_TINYSD_IMAGE_GENERATIONS_INSPECTOR_PORT\" --persist-to $NX_WORKSPACE_ROOT/tmp/wrangler/tinysd-image-generations-local"
+      }
+    },
     "dev": {
       "executor": "nx:noop",
       "dependsOn": [
         "dev-flux2",
         "dev-tinysd",
-        "dev-openai-gpt-oss-20b"
+        "dev-openai-gpt-oss-20b",
+        "dev-flux2-image-edits",
+        "dev-tinysd-image-generations"
       ]
     },
     "deploy-flux2": {
@@ -174,6 +250,7 @@
       "options": {
         "cwd": "apps/router",
         "env": {
+          "CLOUDFLARE_API_TOKEN": "${SECRET_CLOUDFLARE_API_TOKEN}",
           "AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_AUTH_TOKEN}",
           "WORKER_BEAM_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-tiny_sd)",
           "SECRET_BEAM_TOKEN": "${SECRET_BEAM_TOKEN}"
@@ -205,12 +282,54 @@
         "parallel": false
       }
     },
+    "deploy-flux2-image-edits": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "dependsOn": ["build", "worker-flux2:deploy-cloudflare"],
+      "options": {
+        "cwd": "apps/router",
+        "env": {
+          "CLOUDFLARE_API_TOKEN": "${SECRET_CLOUDFLARE_API_TOKEN}",
+          "AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN}",
+          "WORKER_CLOUDFLARE_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
+          "WORKER_CLOUDFLARE_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-cf-worker-url.ts worker-flux2-cloudflare)"
+        },
+        "commands": [
+          "npx wrangler deploy {args}",
+          "set -o pipefail && npx tsx $NX_WORKSPACE_ROOT/tools/worker-secrets.ts env.schema.deploy.flux2-image-edits.ts | npx wrangler secret bulk {args}"
+        ],
+        "args": "-c wrangler.flux2-image-edits.toml",
+        "parallel": false
+      }
+    },
+    "deploy-tinysd-image-generations": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "dependsOn": ["build", "worker-tiny_sd:deploy-beam"],
+      "options": {
+        "cwd": "apps/router",
+        "env": {
+          "CLOUDFLARE_API_TOKEN": "${SECRET_CLOUDFLARE_API_TOKEN}",
+          "AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN}",
+          "WORKER_BEAM_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-tiny_sd)",
+          "SECRET_BEAM_TOKEN": "${SECRET_BEAM_TOKEN}"
+        },
+        "commands": [
+          "npx wrangler deploy {args}",
+          "set -o pipefail && npx tsx $NX_WORKSPACE_ROOT/tools/worker-secrets.ts env.schema.deploy.tinysd-image-generations.ts | npx wrangler secret bulk {args}"
+        ],
+        "args": "-c wrangler.tinysd-image-generations.toml",
+        "parallel": false
+      }
+    },
     "deploy": {
       "executor": "nx:noop",
       "dependsOn": [
         "deploy-flux2",
         "deploy-tinysd",
-        "deploy-openai-gpt-oss-20b"
+        "deploy-openai-gpt-oss-20b",
+        "deploy-flux2-image-edits",
+        "deploy-tinysd-image-generations"
       ]
     }
   }

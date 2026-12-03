@@ -1,0 +1,8 @@
+name = "router_tinysd_image_generations"
+main = "../../packages/router/runtime/src/profiles/tinysd-image-generations.ts"
+compatibility_date = "2026-10-07"
+workers_dev = true
+tsconfig = "tsconfig.json"
+
+[observability]
+enabled = true

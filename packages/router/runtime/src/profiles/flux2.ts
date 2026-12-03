@@ -1,18 +1,9 @@
-import { imageEditRoutes } from 'router-behavior-image-edits'
-import { inferWorkerArtifacts, taskQueueRoutes } from 'router-behavior-task-queue'
-import { parseRoutingOptions } from 'router-routing-options'
+import { taskQueueRoutes } from 'router-behavior-task-queue'
 import { api as flux2Api } from '../../dist/flux2.schema'
-import { readConfig, type RouterEnv, type RuntimeConfig } from '../config'
+import { readConfig, type RouterEnv } from '../config'
 import { createRouter } from '../router'
 
-const routes = {
-  ...taskQueueRoutes(flux2Api, 'cloudflare'),
-  ...imageEditRoutes<RuntimeConfig>(
-    parseRoutingOptions({ flux2: ['cloudflare'] }),
-    (option, input, config, count) => inferWorkerArtifacts(option, input, config, count),
-  ),
-}
-
+const routes = taskQueueRoutes(flux2Api, 'cloudflare')
 const router = createRouter(routes, readConfig)
 
 export default {

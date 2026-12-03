@@ -8,6 +8,8 @@ const routers = [
   { name: 'Flux2', url: `http://127.0.0.1:${env.DEV_ROUTER_FLUX2_PORT}`, token: env.ROUTER_FLUX2_AUTH_TOKEN, path: '/q' },
   { name: 'TinySD', url: `http://127.0.0.1:${env.DEV_ROUTER_TINYSD_PORT}`, token: env.ROUTER_TINYSD_AUTH_TOKEN, path: '/q' },
   { name: 'Groq', url: `http://127.0.0.1:${env.DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT}`, token: env.ROUTER_FLUX2_AUTH_TOKEN, path: '/v1/chat/completions' },
+  { name: 'Flux2 image edits', url: `http://127.0.0.1:${env.DEV_ROUTER_FLUX2_IMAGE_EDITS_PORT}`, token: env.ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN, path: '/v1/images/edits' },
+  { name: 'TinySD image generations', url: `http://127.0.0.1:${env.DEV_ROUTER_TINYSD_IMAGE_GENERATIONS_PORT}`, token: env.ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN, path: '/v1/images/generations' },
 ] as const
 
 async function probe(name: string, url: string, init?: RequestInit) {
@@ -50,6 +52,24 @@ for (const router of routers) {
     expect([invalid.status, missing.status]).toEqual([401, 401])
   })
 }
+
+test('Flux2 task-queue router does not expose the standalone image-edit endpoint', async () => {
+  const router = routers[0]
+  const result = await probe(router.name, `${router.url}/v1/images/edits`, {
+    headers: { Authorization: `Bearer ${router.token}` },
+  })
+  expect(result.status).toBe(404)
+  expect(JSON.parse(result.body)).toEqual({ error: 'Not Found' })
+})
+
+test('TinySD task-queue router does not expose the standalone image-generation endpoint', async () => {
+  const router = routers[1]
+  const result = await probe(router.name, `${router.url}/v1/images/generations`, {
+    headers: { Authorization: `Bearer ${router.token}` },
+  })
+  expect(result.status).toBe(404)
+  expect(JSON.parse(result.body)).toEqual({ error: 'Not Found' })
+})
 
 test('Flux2 forwards a valid queue request and returns its task ID', async () => {
   const router = routers[0]

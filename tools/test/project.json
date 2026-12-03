@@ -41,13 +41,16 @@
       "cache": false,
       "dependsOn": [
         "preacceptance",
-        { "projects": ["face-value"], "target": "dev", "waitFor": "ready" }
+        { "projects": ["face-value"], "target": "dev", "waitFor": "ready" },
+        { "projects": ["router"], "target": "dev-flux2-image-edits", "waitFor": "ready" }
       ],
       "options": {
         "cwd": "tools/test",
         "env": {
           "ROUTER_FLUX2_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
+          "ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN}",
           "ROUTER_TINYSD_AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_AUTH_TOKEN}",
+          "ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
@@ -62,13 +65,16 @@
       "cache": false,
       "dependsOn": [
         "preacceptance",
-        { "projects": ["router"], "target": "dev-tinysd", "waitFor": "ready" }
+        { "projects": ["router"], "target": "dev-tinysd", "waitFor": "ready" },
+        { "projects": ["router"], "target": "dev-tinysd-image-generations-local", "waitFor": "ready" }
       ],
       "options": {
         "cwd": "tools/test",
         "env": {
           "ROUTER_FLUX2_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
+          "ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN}",
           "ROUTER_TINYSD_AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_AUTH_TOKEN}",
+          "ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
@@ -90,6 +96,8 @@
         "env": {
           "ROUTER_FLUX2_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
           "ROUTER_TINYSD_AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_AUTH_TOKEN}",
+          "ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN}",
+          "ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
@@ -105,7 +113,9 @@
       "dependsOn": [
         "preacceptance",
         { "projects": ["router"], "target": "dev-flux2", "waitFor": "ready" },
+        { "projects": ["router"], "target": "dev-flux2-image-edits", "waitFor": "ready" },
         { "projects": ["router"], "target": "dev-tinysd-local", "waitFor": "ready" },
+        { "projects": ["router"], "target": "dev-tinysd-image-generations-local", "waitFor": "ready" },
         { "projects": ["router"], "target": "dev-openai-gpt-oss-20b", "waitFor": "ready" }
       ],
       "options": {
@@ -113,6 +123,8 @@
         "env": {
           "ROUTER_FLUX2_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
           "ROUTER_TINYSD_AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_AUTH_TOKEN}",
+          "ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN}",
+          "ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
@@ -137,6 +149,8 @@
           "VERCEL_TOKEN": "${SECRET_FACE_VALUE_VERCEL_TOKEN}",
           "ROUTER_FLUX2_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
           "ROUTER_TINYSD_AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_AUTH_TOKEN}",
+          "ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_IMAGE_EDITS_AUTH_TOKEN}",
+          "ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_IMAGE_GENERATIONS_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_LLM_CHAT_COMPLETIONS_API_KEY}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",

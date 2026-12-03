@@ -5,6 +5,7 @@ const runtimeConfig = z.object({
   beamUrl: z.url().optional(),
   beamToken: z.string().min(1).optional(),
   cloudflareUrl: z.url().optional(),
+  cloudflareToken: z.string().min(1).optional(),
   groqUrl: z.url().optional(),
   groqModel: z.string().min(1).optional(),
   groqToken: z.string().min(1).optional(),
@@ -18,6 +19,7 @@ export interface RouterEnv {
   WORKER_BEAM_URL?: unknown
   SECRET_BEAM_TOKEN?: unknown
   WORKER_CLOUDFLARE_URL?: unknown
+  WORKER_CLOUDFLARE_AUTH_TOKEN?: unknown
   LLM_CHAT_COMPLETIONS_API_URL?: unknown
   LLM_CHAT_COMPLETIONS_MODEL?: unknown
   LLM_CHAT_COMPLETIONS_API_KEY?: unknown
@@ -30,6 +32,7 @@ export function readConfig(env: RouterEnv): RuntimeConfig {
     beamUrl: env.WORKER_BEAM_URL,
     beamToken: env.SECRET_BEAM_TOKEN,
     cloudflareUrl: env.WORKER_CLOUDFLARE_URL,
+    cloudflareToken: env.WORKER_CLOUDFLARE_AUTH_TOKEN,
     groqUrl: env.LLM_CHAT_COMPLETIONS_API_URL,
     groqModel: env.LLM_CHAT_COMPLETIONS_MODEL,
     groqToken: env.LLM_CHAT_COMPLETIONS_API_KEY,
