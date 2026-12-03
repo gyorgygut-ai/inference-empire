@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { z } from 'zod'
 import { configSchema } from '../../packages/schemas/config.schema'
 import { devSecretsSchema } from '../../packages/schemas/secrets.schema'
 import { expectImage, generateImage, inferenceTimeout, pingWorker, queueWithToken } from './acceptance-probes'
@@ -17,4 +18,16 @@ test('tinysd /q rejects the flux2 token', async () => {
 test('tinysd /q produces a downloadable image with its own token', { timeout: inferenceTimeout + 60000 }, async () => {
   const url = await generateImage('tinysd', routerUrl, env.ROUTER_TINYSD_AUTH_TOKEN)
   await expectImage(url)
+})
+
+test('tinysd image generations produces a downloadable image', { timeout: inferenceTimeout + 60000 }, async () => {
+  const response = await fetch(`${routerUrl}/v1/images/generations`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.ROUTER_TINYSD_AUTH_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'tinysd', prompt: 'a red square' }),
+    signal: AbortSignal.timeout(inferenceTimeout),
+  })
+  expect(response.ok, `image generation HTTP ${response.status}: ${await response.clone().text()}`).toBe(true)
+  const body = z.object({ data: z.array(z.object({ url: z.url() })).min(1) }).parse(await response.json())
+  await expectImage(body.data[0].url)
 })

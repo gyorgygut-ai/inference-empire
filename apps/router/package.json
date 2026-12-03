@@ -7,6 +7,11 @@
   },
   "dependencies": {
     "itty-router": "^5.0.24",
+    "router-behavior-chat-completions": "^0.1.0",
+    "router-behavior-image-edits": "^0.1.0",
+    "router-behavior-image-generations": "^0.1.0",
+    "router-behavior-task-queue": "^0.1.0",
+    "router-routing-options": "^0.1.0",
     "vitest": "5.0.5",
     "zod": "^4.6.5"
   }

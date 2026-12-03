@@ -1,0 +1,8 @@
+name = "router_openai_gpt_oss_20b"
+main = "src/router_openai_gpt_oss_20b.ts"
+compatibility_date = "2026-10-07"
+workers_dev = true
+tsconfig = "tsconfig.json"
+
+[observability]
+enabled = true

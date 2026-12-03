@@ -47,7 +47,7 @@
       "dependsOn": ["verify-tier-1-audit"],
       "options": {
         "cwd": "{workspaceRoot}",
-        "command": "npx nx run-many -p test -t acceptance:dev acceptance:dev-tinysd e2e:dev --nxBail --outputStyle=stream"
+        "command": "npx nx run-many -p test -t acceptance:dev acceptance:dev-tinysd acceptance:dev-openai-gpt-oss-20b e2e:dev --nxBail --outputStyle=stream"
       }
     },
     "verify-tier-3-deploy": {

@@ -78,6 +78,27 @@
         "args": "--config vitest.config.mts acceptance.dev-tinysd.test.ts"
       }
     },
+    "acceptance:dev-openai-gpt-oss-20b": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "dependsOn": [
+        "preacceptance",
+        { "projects": ["router"], "target": "dev-openai-gpt-oss-20b", "waitFor": "ready" }
+      ],
+      "options": {
+        "cwd": "tools/test",
+        "env": {
+          "ROUTER_FLUX2_AUTH_TOKEN": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
+          "ROUTER_TINYSD_AUTH_TOKEN": "${SECRET_ROUTER_TINYSD_AUTH_TOKEN}",
+          "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
+          "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
+          "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}"
+        },
+        "command": "vitest run",
+        "args": "--config vitest.config.mts acceptance.dev-openai-gpt-oss-20b.test.ts"
+      }
+    },
     "acceptance:deploy": {
       "executor": "dotenvx:run-commands",
       "cache": false,

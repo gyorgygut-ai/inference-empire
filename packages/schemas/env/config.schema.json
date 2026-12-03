@@ -4,8 +4,10 @@
   "required": [
     "DEV_ROUTER_FLUX2_PORT",
     "DEV_ROUTER_TINYSD_PORT",
+    "DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT",
     "DEV_ROUTER_FLUX2_INSPECTOR_PORT",
     "DEV_ROUTER_TINYSD_INSPECTOR_PORT",
+    "DEV_ROUTER_OPENAI_GPT_OSS_20B_INSPECTOR_PORT",
     "DEV_FACE_VALUE_PORT",
     "DEV_APU_PORT",
     "DEV_VOICE_WORKER_PORT",
@@ -30,8 +32,10 @@
   "properties": {
     "DEV_ROUTER_FLUX2_PORT": { "type": "integer", "minimum": 1024, "maximum": 65535 },
     "DEV_ROUTER_TINYSD_PORT": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+    "DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT": { "type": "integer", "minimum": 1024, "maximum": 65535 },
     "DEV_ROUTER_FLUX2_INSPECTOR_PORT": { "type": "integer", "minimum": 1024, "maximum": 65535 },
     "DEV_ROUTER_TINYSD_INSPECTOR_PORT": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+    "DEV_ROUTER_OPENAI_GPT_OSS_20B_INSPECTOR_PORT": { "type": "integer", "minimum": 1024, "maximum": 65535 },
     "DEV_FACE_VALUE_PORT": { "type": "integer", "minimum": 1024, "maximum": 65535 },
     "DEV_APU_PORT": { "type": "integer", "minimum": 1024, "maximum": 65535 },
     "DEV_VOICE_WORKER_PORT": { "type": "integer", "minimum": 1024, "maximum": 65535 },
