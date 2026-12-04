@@ -123,6 +123,58 @@ Realtime voice worker. Client connects directly over WebRTC.
   - Prove silent input produces an error event and leaves the session usable.
 - **Outcome**: Clients can retry failed turns; the stream remains usable and logs identify the failing stage.
 
+### E1 — Happy turn
+
+**Setup**
+- `dev-local` ready: voice, STT, router, TTS
+- trusted token available
+- fixture normalized: leading silence trimmed, trailing silence appended
+
+**Acceptance**
+- session opens with TURN configuration
+- call reaches `connected`
+- reply is audible `int16` 48 kHz, RMS > 160, duration > 0.5 s
+- no turn failure is reported
+
+### E2 — Invalid trusted token
+
+**Setup**
+- worker running
+- no valid trusted credential
+
+**Acceptance**
+- no session token is issued
+- the rejection is an authentication failure
+
+### E3 — Invalid ephemeral token
+
+**Setup**
+- valid session
+
+**Acceptance**
+- the call is rejected
+- no peer connection is established
+
+### E4 — Missing SDP
+
+**Setup**
+- valid session
+
+**Acceptance**
+- the call is rejected as an invalid request
+- no peer connection is established
+
+### E5 — Silent turn → error → recovery
+
+**Setup**
+- valid session + call
+- fixture normalized: leading silence trimmed, trailing silence appended
+
+**Acceptance**
+- silent input produces an `stt` turn failure
+- the call remains usable
+- the next spoken turn returns audible reply audio
+
 ## DEPLOY
 
 **Task**: `worker-voice:deploy-beam`
