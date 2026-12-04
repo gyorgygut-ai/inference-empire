@@ -26,7 +26,7 @@
       "title": "PerformanceBudget",
       "type": "object",
       "additionalProperties": false,
-      "required": ["path", "percentile", "minimum", "awesome"],
+      "required": ["path", "percentile", "acceptable", "awesome"],
       "properties": {
         "path": {
           "type": "string",
@@ -53,7 +53,7 @@
           "minimum": 0,
           "maximum": 100
         },
-        "minimum": {
+        "acceptable": {
           "type": "number",
           "minimum": 0
         },

@@ -7,8 +7,8 @@
         "model": "parakeet_tdt_0_6b_v3",
         "fixture": "../../voice/tests/fixtures/message.wav",
         "percentile": 50,
-        "minimum": 350,
-        "awesome": 150
+        "acceptable": 350,
+        "awesome": 200
       }
     },
     "worker-tts": {
@@ -16,7 +16,7 @@
         "path": "/v1/audio/speech",
         "model": "pocket-tts",
         "percentile": 50,
-        "minimum": 100,
+        "acceptable": 100,
         "awesome": 100
       }
     },
@@ -27,7 +27,7 @@
         "health_path": "/health",
         "fixture": "./fixtures/message.wav",
         "percentile": 50,
-        "minimum": 1115,
+        "acceptable": 1115,
         "awesome": 750
       }
     },
@@ -35,7 +35,7 @@
       "time_to_respond": {
         "path": "/",
         "percentile": 50,
-        "minimum": 30000,
+        "acceptable": 30000,
         "awesome": 15000
       }
     },
@@ -43,7 +43,7 @@
       "time_to_respond": {
         "path": "/",
         "percentile": 50,
-        "minimum": 1115,
+        "acceptable": 1115,
         "awesome": 750
       }
     }

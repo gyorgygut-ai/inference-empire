@@ -15,7 +15,7 @@ export const options = {
   summaryTrendStats: [percentile],
   thresholds: {
     checks: ['rate==1'],
-    http_req_duration: [`${percentile}<${budget.minimum}`],
+    http_req_duration: [`${percentile}<${budget.acceptable}`],
   },
 }
 
@@ -51,13 +51,13 @@ export default function () {
 export function handleSummary(data) {
   const value = data.metrics.http_req_duration.values[percentile]
   const wasMeasured = data.metrics.checks?.values?.rate === 1 && Number.isFinite(value)
-  const isItBareMinimum = wasMeasured && value <= budget.minimum
+  const isItAcceptable = wasMeasured && value <= budget.acceptable
   const isItAwesome = wasMeasured && value <= budget.awesome
 
   return {
     stdout: [
       `${project}.${metric}.value=${wasMeasured ? `${value.toFixed(2)}ms` : 'not measured ❌'}`,
-      `${project}.${metric}.budget.minimum.value=${budget.minimum}ms ${isItBareMinimum ? '✅' : '❌'}`,
+      `${project}.${metric}.budget.acceptable.value=${budget.acceptable}ms ${isItAcceptable ? '✅' : '❌'}`,
       `${project}.${metric}.budget.awesome.value=${budget.awesome}ms ${isItAwesome ? '✅' : '❌'}`,
     ].join('\n') + '\n',
   }
