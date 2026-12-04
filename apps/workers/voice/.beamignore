@@ -18,3 +18,4 @@ __pycache__
 .env.*
 .proof
 hf-cache
+e2e

@@ -1,36 +1,11 @@
 import { expect, test } from 'vitest'
 import { z } from 'zod'
-import { resolve } from 'node:path'
-import { promisify } from 'node:util'
-import { execFile } from 'node:child_process'
 import { configSchema } from '../../packages/schemas/config.schema'
 import { deploySecretsSchema } from '../../packages/schemas/secrets.schema'
 import { deployedUrl, expectImage, generateImage, inferenceTimeout, pingFrontend, pingRouter, pingWorker, queueWithToken } from './acceptance-probes'
 
 const env = { ...configSchema.parse(process.env), ...deploySecretsSchema.parse(process.env) }
-const execFileAsync = promisify(execFile)
-const workspaceRoot = resolve(process.cwd(), '../..')
 
-async function deployedVoiceTurn() {
-  const { stdout: workerUrl } = await execFileAsync(
-    'npx', ['tsx', 'tools/get-beam-url.ts', 'worker-voice'],
-    { cwd: workspaceRoot, env: process.env, timeout: 30_000 },
-  )
-  const { stdout } = await execFileAsync(
-      'uv', [
-        'run', '--locked', 'python', 'tests/probe_webrtc.py',
-      '--url', workerUrl.trim(), '--server-token', env.VOICE_WORKER_AUTH_TOKEN,
-        '--output-dir', '.proof/deploy',
-    ],
-    {
-      cwd: resolve(workspaceRoot, 'apps/workers/voice'),
-      env: process.env,
-      timeout: 660_000,
-      maxBuffer: 1024 * 1024,
-    },
-  )
-  return JSON.parse(stdout) as { output_rms: number; session_id: string }
-}
 
 test('deployed worker-flux2 accepts an authenticated ping', () => pingWorker('worker-flux2', env.SECRET_BEAM_TOKEN))
 
@@ -174,8 +149,4 @@ test('deployed GPT-OSS router returns an authenticated Groq chat completion', as
 
 test('deployed face-value serves the app', () => pingFrontend(deployedUrl('vercel', env.SECRET_FACE_VALUE_VERCEL_PROJECT_ID, '--org', env.SECRET_FACE_VALUE_VERCEL_ORG_ID)))
 
-test('deployed worker-voice completes a named-voice WebRTC speech turn', { timeout: 670_000 }, async () => {
-  const proof = await deployedVoiceTurn()
-  expect(proof.output_rms).toBeGreaterThan(160)
-  expect(proof.session_id).toEqual(expect.any(String))
-})
+

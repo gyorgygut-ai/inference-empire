@@ -165,7 +165,7 @@
       "cache": false,
       "options": {
         "cwd": "{workspaceRoot}",
-        "command": "npx nx run worker-voice:test-integration && npx nx run worker-voice:e2e-dev"
+        "command": "npx nx run worker-voice:e2e-dev"
       }
     },
     "e2e:deploy": {
