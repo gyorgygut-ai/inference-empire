@@ -13,7 +13,7 @@ def main():
         response = client.post(
             f"{BASE}/v1/audio/speech",
             headers=HEADERS,
-            json={"model": "pocket-tts", "input": "Say hello.", "response_format": "pcm"},
+            json={"model": "xtts-v2", "input": "Say hello.", "response_format": "pcm"},
         )
         assert response.status_code == 200, "valid speech request failed"
         assert response.headers["content-type"].startswith("audio/pcm")

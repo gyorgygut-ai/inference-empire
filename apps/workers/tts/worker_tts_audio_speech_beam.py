@@ -8,10 +8,12 @@ image = (
     .add_python_packages(
         [
             "fastapi==0.141.1",
-            "numpy==2.2.6",
-            "pocket-tts==4.0.1",
+            "numpy==1.26.4",
             "soundfile==0.14.0",
-            "torch==2.6.0",
+            "torch==2.1.2",
+            "torchaudio==2.1.2",
+            "TTS==0.22.0",
+            "lingua-language-detector==2.1.1",
             "huggingface-hub[hf-transfer]==0.36.0",
         ]
     )

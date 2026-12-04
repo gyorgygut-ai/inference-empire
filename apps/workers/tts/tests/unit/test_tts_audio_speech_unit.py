@@ -2,6 +2,7 @@ import base64
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -48,7 +49,7 @@ def test_tts_missing_or_invalid_token_returns_401(client):
     # Missing auth header
     r = client.post(
         "/v1/audio/speech",
-        json={"model": "pocket-tts", "input": "hello"},
+        json={"model": "xtts-v2", "input": "hello"},
     )
     assert r.status_code == 401, "missing token not rejected"
 
@@ -56,7 +57,7 @@ def test_tts_missing_or_invalid_token_returns_401(client):
     r = client.post(
         "/v1/audio/speech",
         headers={"Authorization": "Bearer bad"},
-        json={"model": "pocket-tts", "input": "hello"},
+        json={"model": "xtts-v2", "input": "hello"},
     )
     assert r.status_code == 401, "invalid token not rejected"
 
@@ -65,7 +66,7 @@ def test_tts_missing_or_invalid_token_response_error(client):
     r = client.post(
         "/v1/audio/speech",
         headers={"Authorization": "Bearer bad"},
-        json={"model": "pocket-tts", "input": "hello"},
+        json={"model": "xtts-v2", "input": "hello"},
     )
     assert r.status_code == 401
     assert "detail" in r.json(), "missing detail in error response"
@@ -77,7 +78,7 @@ def test_tts_unsupported_format_returns_422(client):
         "/v1/audio/speech",
         headers={"Authorization": f"Bearer {TTS_API_KEY}"},
         json={
-            "model": "pocket-tts",
+            "model": "xtts-v2",
             "input": "hello",
             "response_format": "wav",
         },
@@ -90,7 +91,7 @@ def test_tts_unsupported_format_response_error(client):
         "/v1/audio/speech",
         headers={"Authorization": f"Bearer {TTS_API_KEY}"},
         json={
-            "model": "pocket-tts",
+            "model": "xtts-v2",
             "input": "hello",
             "response_format": "wav",
         },
@@ -103,7 +104,7 @@ def test_tts_named_reference_voice_requires_reference_wav(client):
     response = client.post(
         "/v1/audio/speech",
         headers={"Authorization": f"Bearer {TTS_API_KEY}"},
-        json={"model": "pocket-tts", "input": "hello", "voice": "peppuccino"},
+        json={"model": "xtts-v2", "input": "hello", "voice": "peppuccino"},
     )
 
     assert response.status_code == 422
@@ -115,7 +116,7 @@ def test_tts_rejects_chatterbox_only_settings(client):
         "/v1/audio/speech",
         headers={"Authorization": f"Bearer {TTS_API_KEY}"},
         json={
-            "model": "pocket-tts",
+            "model": "xtts-v2",
             "input": "hello",
             "settings": {"exaggeration": 0.3},
         },
@@ -129,7 +130,7 @@ def test_tts_valid_text_pcm_returns_200(client):
         "/v1/audio/speech",
         headers={"Authorization": f"Bearer {TTS_API_KEY}"},
         json={
-            "model": "pocket-tts",
+            "model": "xtts-v2",
             "input": "hello world",
             "response_format": "pcm",
         },
@@ -142,7 +143,7 @@ def test_tts_null_voice_uses_alloy_default(client):
         "/v1/audio/speech",
         headers={"Authorization": f"Bearer {TTS_API_KEY}"},
         json={
-            "model": "pocket-tts",
+            "model": "xtts-v2",
             "input": "hello world",
             "voice": None,
             "response_format": "pcm",
@@ -156,7 +157,7 @@ def test_tts_response_streams_pcm_audio(client):
         "/v1/audio/speech",
         headers={"Authorization": f"Bearer {TTS_API_KEY}"},
         json={
-            "model": "pocket-tts",
+            "model": "xtts-v2",
             "input": "hello world",
             "response_format": "pcm",
         },
@@ -164,6 +165,7 @@ def test_tts_response_streams_pcm_audio(client):
     assert r.status_code == 200
     assert r.headers.get("content-type", "").startswith("audio/pcm")
     assert r.headers.get("x-sample-rate") == "24000"
+    assert r.headers.get("x-model-license") == "https://coqui.ai/cpml.txt"
     assert r.content
 
 
@@ -182,7 +184,7 @@ def test_tts_stream_endpoint_yields_pcm_chunks_and_sample_rate():
             "/v1/audio/speech",
             headers={"Authorization": f"Bearer {TTS_API_KEY}"},
             json={
-                "model": "pocket-tts",
+                "model": "xtts-v2",
                 "input": "hello world",
                 "response_format": "pcm",
             },
@@ -212,7 +214,7 @@ def test_tts_stream_rejects_invalid_conditioning_before_response(monkeypatch):
             "/v1/audio/speech",
             headers={"Authorization": f"Bearer {TTS_API_KEY}"},
             json={
-                "model": "pocket-tts",
+                "model": "xtts-v2",
                 "input": "hello",
                 "voice": "GUT",
                 "reference_audio_base64": base64.b64encode(b"invalid").decode("ascii"),
@@ -242,7 +244,7 @@ def test_tts_stream_primes_audio_before_sending_success_headers():
         response = client.post(
             "/v1/audio/speech",
             headers={"Authorization": f"Bearer {TTS_API_KEY}"},
-            json={"model": "pocket-tts", "input": "hello"},
+            json={"model": "xtts-v2", "input": "hello"},
         )
 
     assert response.status_code == 502
@@ -262,11 +264,11 @@ def test_tts_stream_logs_failures_after_response_starts(caplog):
         response = client.post(
             "/v1/audio/speech",
             headers={"Authorization": f"Bearer {TTS_API_KEY}"},
-            json={"model": "pocket-tts", "input": "hello"},
+            json={"model": "xtts-v2", "input": "hello"},
         )
 
     assert response.status_code == 200
-    assert "Pocket TTS stream failed after response started" in caplog.text
+    assert "XTTS-v2 stream failed after response started" in caplog.text
     assert "later model failure" in caplog.text
 
 
@@ -288,7 +290,7 @@ def test_tts_health_remains_responsive_while_first_audio_is_generated():
             client.post,
             "/v1/audio/speech",
             headers={"Authorization": f"Bearer {TTS_API_KEY}"},
-            json={"model": "pocket-tts", "input": "hello"},
+            json={"model": "xtts-v2", "input": "hello"},
         )
         try:
             assert generation_started.wait(timeout=2)
@@ -318,7 +320,7 @@ def test_tts_mps_stream_advances_chunks_on_one_thread(monkeypatch):
             "/v1/audio/speech",
             headers={"Authorization": f"Bearer {TTS_API_KEY}"},
             json={
-                "model": "pocket-tts",
+                "model": "xtts-v2",
                 "input": "hello world",
                 "response_format": "pcm",
             },
@@ -332,7 +334,12 @@ def test_tts_mps_stream_advances_chunks_on_one_thread(monkeypatch):
     )
 
 
-def test_stream_synthesize_yields_each_model_chunk_as_pcm16():
+def test_stream_synthesize_yields_each_model_chunk_as_pcm16(monkeypatch):
+    import shared.worker_tts_audio_speech as worker_tts
+
+    monkeypatch.setattr(worker_tts, "_load_voice_state", lambda *_args: (object(), object()))
+    monkeypatch.setattr(worker_tts, "_language_for_text", lambda *_args: "en")
+
     class AudioChunk:
         def __init__(self, samples):
             self.samples = samples
@@ -350,17 +357,18 @@ def test_stream_synthesize_yields_each_model_chunk_as_pcm16():
             return np.asarray(self.samples, dtype=dtype)
 
     class StreamingModel:
-        def get_state_for_audio_prompt(self, _voice):
-            return object()
+        config = SimpleNamespace(languages=["en"])
 
-        def generate_audio_stream(self, _state, text):
+        def inference_stream(self, text, language, _latent, _embedding, speed):
             assert text == "hello streaming"
+            assert language == "en"
+            assert speed == 1
             yield AudioChunk(np.array([[0.25, -0.25]], dtype=np.float32))
             yield AudioChunk(np.array([[0.5]], dtype=np.float32))
 
     chunks = list(
         stream_synthesize(
-            Input(model="pocket-tts", input="hello streaming"),
+            Input(model="xtts-v2", input="hello streaming"),
             model=StreamingModel(),
         )
     )
@@ -374,21 +382,17 @@ def test_stream_synthesize_yields_each_model_chunk_as_pcm16():
     )
 
 
-def test_alloy_uses_pocket_tts_alba_voice(monkeypatch):
+def test_alloy_uses_xtts_builtin_speaker(monkeypatch):
     import shared.worker_tts_audio_speech as worker_tts
 
-    requested_voices = []
-    alba_state = object()
+    state = {"gpt_cond_latent": object(), "speaker_embedding": object()}
 
     class Model:
-        def get_state_for_audio_prompt(self, voice):
-            requested_voices.append(voice)
-            return alba_state
+        speaker_manager = SimpleNamespace(speakers={"Ana Florence": state})
 
     monkeypatch.setattr(worker_tts, "DEFAULT_VOICE_STATE", None)
 
-    assert worker_tts._load_voice_state(Model(), "alloy", None) is alba_state
-    assert requested_voices == ["alba"]
+    assert worker_tts._load_voice_state(Model(), "alloy", None) == tuple(state.values())
 
 
 def test_stream_synthesize_loads_reference_voice_state_once(monkeypatch):
@@ -411,21 +415,24 @@ def test_stream_synthesize_loads_reference_voice_state_once(monkeypatch):
             return np.asarray([0.25, 0.5], dtype=dtype)
 
     class Model:
-        def generate_audio_stream(self, _state, _text):
+        config = SimpleNamespace(languages=["en"])
+
+        def inference_stream(self, *_args, **_kwargs):
             yield AudioChunk()
 
     def load_reference_state(_model, _voice, encoded):
         assert encoded == base64.b64encode(b"conditioning").decode("ascii")
         calls.append("loaded")
-        return conditioned
+        return conditioned, object()
 
     monkeypatch.setattr(
         worker_tts,
         "_load_voice_state",
         load_reference_state,
     )
+    monkeypatch.setattr(worker_tts, "_language_for_text", lambda *_args: "en")
     request = Input(
-        model="pocket-tts",
+        model="xtts-v2",
         input="conditioned stream",
         voice="GUT",
         reference_audio_base64=base64.b64encode(b"conditioning").decode("ascii"),
@@ -434,7 +441,13 @@ def test_stream_synthesize_loads_reference_voice_state_once(monkeypatch):
     assert calls == ["loaded"]
 
 
-def test_stream_synthesize_applies_speed_to_pcm_duration():
+def test_stream_synthesize_passes_speed_to_xtts(monkeypatch):
+    import shared.worker_tts_audio_speech as worker_tts
+
+    monkeypatch.setattr(worker_tts, "_load_voice_state", lambda *_args: (object(), object()))
+    monkeypatch.setattr(worker_tts, "_language_for_text", lambda *_args: "en")
+    speeds = []
+
     class AudioChunk:
         def squeeze(self):
             return self
@@ -449,25 +462,27 @@ def test_stream_synthesize_applies_speed_to_pcm_duration():
             return np.asarray([0.1, 0.2, 0.3, 0.4], dtype=dtype)
 
     class Model:
-        def get_state_for_audio_prompt(self, _voice):
-            return object()
+        config = SimpleNamespace(languages=["en"])
 
-        def generate_audio_stream(self, _state, _text):
+        def inference_stream(self, _text, _language, _latent, _embedding, speed):
+            speeds.append(speed)
             yield AudioChunk()
 
     chunks = list(
         stream_synthesize(
-            Input(model="pocket-tts", input="faster", speed=2),
+            Input(model="xtts-v2", input="faster", speed=2),
             model=Model(),
         )
     )
     assert len(chunks) == 1
-    assert len(chunks[0]) // 2 == 2
+    assert speeds == [2]
 
 
-def test_stream_synthesize_releases_model_lock_while_waiting_for_client():
+def test_stream_synthesize_releases_model_lock_while_waiting_for_client(monkeypatch):
     import shared.worker_tts_audio_speech as worker_tts
 
+    monkeypatch.setattr(worker_tts, "_load_voice_state", lambda *_args: (object(), object()))
+    monkeypatch.setattr(worker_tts, "_language_for_text", lambda *_args: "en")
     class AudioChunk:
         def squeeze(self):
             return self
@@ -482,15 +497,14 @@ def test_stream_synthesize_releases_model_lock_while_waiting_for_client():
             return np.asarray([0.25], dtype=dtype)
 
     class Model:
-        def get_state_for_audio_prompt(self, _voice):
-            return object()
+        config = SimpleNamespace(languages=["en"])
 
-        def generate_audio_stream(self, _state, _text):
+        def inference_stream(self, *_args, **_kwargs):
             yield AudioChunk()
             yield AudioChunk()
 
     chunks = stream_synthesize(
-        Input(model="pocket-tts", input="lock scope"),
+        Input(model="xtts-v2", input="lock scope"),
         model=Model(),
     )
     try:
@@ -506,7 +520,7 @@ def test_tts_valid_text_pcm_response_non_silent(client):
         "/v1/audio/speech",
         headers={"Authorization": f"Bearer {TTS_API_KEY}"},
         json={
-            "model": "pocket-tts",
+            "model": "xtts-v2",
             "input": "hello world",
             "response_format": "pcm",
         },

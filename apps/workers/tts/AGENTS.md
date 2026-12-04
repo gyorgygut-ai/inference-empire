@@ -30,8 +30,10 @@ Authenticate every Hugging Face Hub request with `SECRET_HUGGINGFACE_TOKEN`. Pas
 **Voice selection**:
 
 - `voice` defaults to `alloy`; `null` is normalized to `alloy`.
-- `alloy` maps to Pocket TTS's built-in `alba` voice and does not require reference audio.
+- `alloy` maps to XTTS-v2's built-in `Ana Florence` voice and does not require reference audio.
 - A named reference voice requires valid inline `reference_audio_base64` WAV data and synthesizes with that prompt.
+- Infer the synthesis language from the input text; XTTS-v2 supports Hungarian among its documented languages.
+- XTTS-v2 is licensed under the Coqui Public Model License, which permits non-commercial use only; include its license URL with generated audio responses.
 - Chatterbox-only synthesis settings are not accepted or silently ignored.
 
 **Health**:

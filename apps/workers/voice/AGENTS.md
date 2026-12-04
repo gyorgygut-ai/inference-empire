@@ -20,7 +20,7 @@ Realtime voice worker. Client connects directly over WebRTC.
 - **Problem**: I want to use reference voices for voice generation
 - **Structure**: 
   - A `./references/{voice}` folder per persona
-  - `{voice}/reference.wav`: local, untracked reference audio sent to Pocket TTS
+  - `{voice}/reference.wav`: local, untracked reference audio sent to XTTS-v2
   - `{voice}/transcript.md`: optional local transcript
   - `{voice}/voice-prompt.md`: personality prompt to be used for that voice
   - `{voice}/manifest.json`: persona metadata and historical voice-score records
@@ -28,7 +28,7 @@ Realtime voice worker. Client connects directly over WebRTC.
   - Default voice: `alloy` 
   - Untracked: `reference.wav`, `transcript.md`
   - Tracked: `voice-prompt.md`, `manifest.json`
-  - Voice generation: send `reference.wav` directly to Pocket TTS as `reference_audio_base64`; use `voice-prompt.md` as the persona prompt
+  - Voice generation: send `reference.wav` directly to XTTS-v2 as `reference_audio_base64`; use `voice-prompt.md` as the persona prompt
   - Reference WAV files are local-only; deployed named reference voices require WAV assets to be supplied separately
 - **Outcome**: Voice generation uses the selected local reference audio and persona prompt
 

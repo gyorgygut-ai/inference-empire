@@ -176,10 +176,10 @@ def build_app(transcriber: Callable[[Input], Output] = transcribe, api_key: str 
         return {"status": "ok"}
 
     @app.post("/v1/audio/transcriptions", response_model=Output)
-    async def audio_transcriptions(http_request: Request, file: UploadFile = File(...), model: str = Form(...), language: str = Form("en"), prompt: str = Form(""), temperature: float = Form(0.0), response_format: str = Form("json")) -> Output:
+    async def audio_transcriptions(http_request: Request, file: UploadFile = File(...), model: str = Form(...), prompt: str = Form(""), temperature: float = Form(0.0), response_format: str = Form("json")) -> Output:
         trace_id = http_request.headers.get("x-voice-trace-id", "")[:100] or "unavailable"
         started = time.monotonic()
-        logger.info("[voice-trace] trace_id=%s event=stt.request method=POST path=/v1/audio/transcriptions header_names=authorization,content-type,x-voice-trace-id authorization=%s form_fields=file,model,language,prompt,temperature,response_format", trace_id, "present-redacted" if http_request.headers.get("authorization") else "absent")
+        logger.info("[voice-trace] trace_id=%s event=stt.request method=POST path=/v1/audio/transcriptions header_names=authorization,content-type,x-voice-trace-id authorization=%s form_fields=file,model,prompt,temperature,response_format", trace_id, "present-redacted" if http_request.headers.get("authorization") else "absent")
         try:
             require_bearer_token(http_request, expected_api_key)
         except HTTPException as error:
@@ -193,8 +193,8 @@ def build_app(transcriber: Callable[[Input], Output] = transcribe, api_key: str 
             with wave.open(BytesIO(payload), "rb") as wav:
                 duration = wav.getnframes() / wav.getframerate()
                 sample_rate, channels = wav.getframerate(), wav.getnchannels()
-            logger.info("[voice-trace] trace_id=%s event=stt.payload.accepted bytes=%d sample_rate=%d channels=%d duration_seconds=%.3f model_chars=%d language=%s prompt_chars=%d audio=redacted prompt=redacted", trace_id, len(payload), sample_rate, channels, duration, len(model), language, len(prompt))
-            request = Input(model=model, file_base64=base64.b64encode(payload).decode("ascii"), filename=file.filename or "audio.wav", language=language, prompt=prompt, temperature=temperature, response_format=response_format)
+            logger.info("[voice-trace] trace_id=%s event=stt.payload.accepted bytes=%d sample_rate=%d channels=%d duration_seconds=%.3f model_chars=%d prompt_chars=%d audio=redacted prompt=redacted", trace_id, len(payload), sample_rate, channels, duration, len(model), len(prompt))
+            request = Input(model=model, file_base64=base64.b64encode(payload).decode("ascii"), filename=file.filename or "audio.wav", prompt=prompt, temperature=temperature, response_format=response_format)
             result = transcriber(request)
             logger.info("[voice-trace] trace_id=%s event=stt.response status=200 transcript_chars=%d transcript=redacted elapsed_ms=%d", trace_id, len(result.text), round((time.monotonic() - started) * 1000))
             return result

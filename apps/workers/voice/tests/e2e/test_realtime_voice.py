@@ -20,6 +20,8 @@ BASE = os.environ["VOICE_REALTIME_SESSION_API_URL"].rstrip("/")
 SERVER_TOKEN = os.environ["VOICE_WORKER_AUTH_TOKEN"]
 STT_BASE = os.environ["STT_AUDIO_TRANSCRIPTIONS_API_URL"].rstrip("/")
 STT_TOKEN = os.environ["STT_AUDIO_TRANSCRIPTIONS_API_KEY"]
+TTS_BASE = os.environ["TTS_AUDIO_SPEECH_API_URL"].rstrip("/")
+TTS_TOKEN = os.environ["TTS_AUDIO_SPEECH_API_KEY"]
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 MESSAGE_AUDIO = FIXTURES / "message.wav"
 CLIENT_TIMEOUT = httpx.Timeout(connect=2.0, read=30.0, write=5.0, pool=2.0)
@@ -264,8 +266,14 @@ async def _wait_for_audio(received_audio: asyncio.Event, messages: list[str]) ->
             waiter.cancel()
 
 
-async def _run_audio_turn(voice: object = UNSET) -> tuple[float, str]:
-    peer, player, _, received_audio, output_rms, messages, secret = await _start_call(voice)
+async def _run_audio_turn(
+    voice: object = UNSET,
+    audio_path: Path = MESSAGE_AUDIO,
+    received_frames: list[np.ndarray] | None = None,
+) -> tuple[float, str]:
+    peer, player, _, received_audio, output_rms, messages, secret = await _start_call(
+        voice, audio_path, received_frames=received_frames
+    )
     try:
         await _wait_for_audio(received_audio, messages)
         return max(output_rms, default=0), secret["session"]["voice"]
@@ -413,6 +421,85 @@ async def _voice_input_returns_audio(voice: object, expected: str) -> bool:
 )
 def test_turn_with_voice_input_returns_audible_audio(voice, expected):
     assert _run_async(_voice_input_returns_audio(voice, expected))
+
+
+async def _hungarian_voice_turn_is_transcribed_and_spoken_in_hungarian(
+    tmp_path: Path,
+) -> bool:
+    prompt = "Szia, kérlek, válaszolj magyarul, egy mondatban."
+    source = httpx.post(
+        f"{TTS_BASE}/v1/audio/speech",
+        headers={"Authorization": f"Bearer {TTS_TOKEN}"},
+        json={"model": "xtts-v2", "input": prompt, "voice": "alloy", "response_format": "pcm"},
+        timeout=httpx.Timeout(connect=2.0, read=600.0, write=30.0, pool=2.0),
+    )
+    assert source.status_code == 200, source.text
+    assert int(source.headers["x-sample-rate"]) == 24_000
+    samples = np.frombuffer(source.content, dtype="<i2")
+    assert samples.size and _output_rms(samples) > 32
+    input_path = tmp_path / "hungarian-input.wav"
+    input_path.write_bytes(_client_audio_wav([samples]))
+    input_transcript = _transcribe_client_audio(input_path.read_bytes(), input_path.name)
+    assert "magyar" in input_transcript.casefold(), input_transcript
+
+    received_frames: list[np.ndarray] = []
+    peer, player, _, received_audio, output_rms, messages, _ = await _start_call(
+        "alloy", input_path, received_frames=received_frames
+    )
+    try:
+        await _wait_for_audio(received_audio, messages)
+        await asyncio.sleep(2)
+        assert max(output_rms, default=0) > 32
+        response_transcript = _transcribe_client_audio(
+            _client_audio_wav(received_frames), "hungarian-response.wav"
+        )
+        assert "magyar" in response_transcript.casefold(), response_transcript
+        return True
+    finally:
+        await peer.close()
+        player.audio.stop()
+
+
+def test_hungarian_turn_is_transcribed_and_spoken_in_hungarian(tmp_path):
+    assert _run_async(_hungarian_voice_turn_is_transcribed_and_spoken_in_hungarian(tmp_path))
+
+
+async def _requested_english_reply_is_spoken_in_english(tmp_path: Path) -> bool:
+    prompt = "Kérlek, angolul válaszolj: Mi Magyarország fővárosa?"
+    source = httpx.post(
+        f"{TTS_BASE}/v1/audio/speech",
+        headers={"Authorization": f"Bearer {TTS_TOKEN}"},
+        json={"model": "xtts-v2", "input": prompt, "voice": "alloy", "response_format": "pcm"},
+        timeout=httpx.Timeout(connect=2.0, read=600.0, write=30.0, pool=2.0),
+    )
+    assert source.status_code == 200, source.text
+    samples = np.frombuffer(source.content, dtype="<i2")
+    assert samples.size and _output_rms(samples) > 32
+    input_path = tmp_path / "hungarian-english-request.wav"
+    input_path.write_bytes(_client_audio_wav([samples]))
+    input_transcript = _transcribe_client_audio(input_path.read_bytes(), input_path.name)
+    assert "magyar" in input_transcript.casefold(), input_transcript
+
+    received_frames: list[np.ndarray] = []
+    peer, player, _, received_audio, output_rms, messages, _ = await _start_call(
+        "alloy", input_path, received_frames=received_frames
+    )
+    try:
+        await _wait_for_audio(received_audio, messages)
+        await asyncio.sleep(2)
+        assert max(output_rms, default=0) > 32
+        response_transcript = _transcribe_client_audio(
+            _client_audio_wav(received_frames), "english-response.wav"
+        )
+        assert "hungary" in response_transcript.casefold(), response_transcript
+        return True
+    finally:
+        await peer.close()
+        player.audio.stop()
+
+
+def test_hungarian_request_for_english_reply_is_spoken_in_english(tmp_path):
+    assert _run_async(_requested_english_reply_is_spoken_in_english(tmp_path))
 
 
 async def _silent_turn_recovers(tmp_path: Path) -> bool:

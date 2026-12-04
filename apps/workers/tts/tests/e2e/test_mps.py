@@ -8,7 +8,7 @@ def main() -> None:
         f"{os.environ['TTS_AUDIO_SPEECH_API_URL'].rstrip('/')}/v1/audio/speech",
         data=json.dumps(
             {
-                "model": "pocket-tts",
+                "model": "xtts-v2",
                 "input": "This is a local Apple Silicon MPS speech test.",
                 "response_format": "pcm",
                 "voice": "alloy",
