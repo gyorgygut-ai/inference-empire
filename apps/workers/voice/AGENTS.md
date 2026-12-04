@@ -133,7 +133,7 @@ Realtime voice worker. Client connects directly over WebRTC.
 **Acceptance**
 - session opens with TURN configuration
 - call reaches `connected`
-- reply is audible `int16` 48 kHz, RMS > 160, duration > 0.5 s
+- reply is audible `int16` 24 kHz, RMS > 160, duration > 0.5 s
 - no turn failure is reported
 
 ### E2 — Invalid trusted token
@@ -149,7 +149,7 @@ Realtime voice worker. Client connects directly over WebRTC.
 ### E3 — Invalid ephemeral token
 
 **Setup**
-- valid session
+- valid session token obtained from `POST /v1/realtime/client_secrets` using trusted `VOICE_WORKER_AUTH_TOKEN`
 
 **Acceptance**
 - the call is rejected
@@ -158,7 +158,7 @@ Realtime voice worker. Client connects directly over WebRTC.
 ### E4 — Missing SDP
 
 **Setup**
-- valid session
+- valid session token obtained from `POST /v1/realtime/client_secrets` using trusted `VOICE_WORKER_AUTH_TOKEN`
 
 **Acceptance**
 - the call is rejected as an invalid request
@@ -171,7 +171,7 @@ Realtime voice worker. Client connects directly over WebRTC.
 - fixture normalized: leading silence trimmed, trailing silence appended
 
 **Acceptance**
-- silent input produces an `stt` turn failure
+- silent input is rejected before STT
 - the call remains usable
 - the next spoken turn returns audible reply audio
 
