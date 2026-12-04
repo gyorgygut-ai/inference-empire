@@ -1,89 +1,406 @@
 {
+  "model": "pocket-tts==4.0.1",
+  "settings": {
+    "temperature": 0.2,
+    "sampler_decode_steps": 1,
+    "speed": 1.0,
+    "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+    "model_config": "english",
+    "noise_clamp": 0.3,
+    "eos_threshold": -3.0,
+    "frames_after_eos": null
+  },
+  "score": 0.5721026659011841,
+  "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-noise-0.30-eos--3.00-frames-auto-english-reference.wav",
   "score_history": [
     {
-      "benchmark_version": 4,
+      "benchmark_version": 5,
       "generation_seed": 2026,
-      "model": "chatterbox-turbo",
+      "model": "pocket-tts==4.0.1",
       "settings": {
-        "temperature": 0.8
+        "temperature": 0.2
       },
-      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, ‘I’m glad you stayed; we still have plenty of time.’ By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.7257726192474365,
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5715731382369995,
       "device": "mps",
-      "generation_seconds": 46.10534187500161
+      "generation_seconds": 5.872682083994732,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20.wav"
     },
     {
-      "benchmark_version": 4,
+      "benchmark_version": 5,
       "generation_seed": 2026,
-      "model": "chatterbox-turbo",
+      "model": "pocket-tts==4.0.1",
       "settings": {
-        "temperature": 0.8
+        "temperature": 0.3
       },
-      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.6907662153244019,
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5298112630844116,
       "device": "mps",
-      "generation_seconds": 71.10860195799978
+      "generation_seconds": 5.954601584002376,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.30.wav"
     },
     {
-      "benchmark_version": 4,
+      "benchmark_version": 5,
       "generation_seed": 2026,
-      "model": "chatterbox-turbo",
+      "model": "pocket-tts==4.0.1",
       "settings": {
-        "temperature": 0.8
+        "temperature": 0.4
       },
-      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.6907662153244019,
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5448226928710938,
       "device": "mps",
-      "generation_seconds": 70.61999975000072
+      "generation_seconds": 5.973967375000939,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.40.wav"
     },
     {
-      "benchmark_version": 4,
+      "benchmark_version": 5,
       "generation_seed": 2026,
-      "model": "chatterbox-turbo",
+      "model": "pocket-tts==4.0.1",
       "settings": {
-        "temperature": 0.7
+        "temperature": 0.3,
+        "sampler_decode_steps": 5,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav"
       },
-      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.7171118259429932,
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5436539649963379,
       "device": "mps",
-      "generation_seconds": 44.61425362499722
+      "generation_seconds": 7.750921124999877,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.30-steps-5-speed-1.00-reference.wav"
     },
     {
-      "benchmark_version": 4,
+      "benchmark_version": 5,
       "generation_seed": 2026,
-      "model": "chatterbox-turbo",
+      "model": "pocket-tts==4.0.1",
       "settings": {
-        "temperature": 0.9
+        "temperature": 0.1,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav"
       },
-      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.7055650949478149,
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5596288442611694,
       "device": "mps",
-      "generation_seconds": 38.16334316600114
+      "generation_seconds": 6.1974278329871595,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.10-steps-1-speed-1.00-reference.wav"
     },
     {
-      "benchmark_version": 4,
+      "benchmark_version": 5,
       "generation_seed": 2026,
-      "model": "chatterbox-turbo",
+      "model": "pocket-tts==4.0.1",
       "settings": {
-        "temperature": 0.8,
-        "repetition_penalty": 1.0
+        "temperature": 0.5,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav"
       },
-      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.663730263710022,
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5623732805252075,
       "device": "mps",
-      "generation_seconds": 47.53438016700238
+      "generation_seconds": 5.384206709000864,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.50-steps-1-speed-1.00-reference.wav"
     },
     {
-      "benchmark_version": 4,
+      "benchmark_version": 5,
       "generation_seed": 2026,
-      "model": "chatterbox-turbo",
+      "model": "pocket-tts==4.0.1",
       "settings": {
-        "temperature": 0.8
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 0.9,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav"
       },
-      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, “I’m glad you stayed; we still have plenty of time.” By sunset, the rain had stopped, and the whole street smelled fresh.",
-      "score": 0.6907662153244019,
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.11817000806331635,
       "device": "mps",
-      "generation_seconds": 39.90872095800296
+      "generation_seconds": 5.893895375003922,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-0.90-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-reference-crop.wav"
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.571723222732544,
+      "device": "mps",
+      "generation_seconds": 4.05994304199703,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-reference-variant.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 0.8,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav"
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.0664307028055191,
+      "device": "mps",
+      "generation_seconds": 5.887359332991764,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-0.80-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 0.7,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav"
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.032867930829524994,
+      "device": "mps",
+      "generation_seconds": 5.817141207997338,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-0.70-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 0.6,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav"
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": -0.054928556084632874,
+      "device": "mps",
+      "generation_seconds": 5.957494333008071,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-0.60-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-natural-9s-reference.wav",
+        "model_config": "english"
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5058780908584595,
+      "device": "mps",
+      "generation_seconds": 4.331639500000165,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-english-reference-peppuccino-natural-9s-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-natural-9s-clean-reference.wav",
+        "model_config": "english"
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5189296007156372,
+      "device": "mps",
+      "generation_seconds": 4.376718790997984,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-english-reference-peppuccino-natural-9s-clean-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 2,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+        "model_config": "english"
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5485909581184387,
+      "device": "mps",
+      "generation_seconds": 6.041071457992075,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-2-speed-1.00-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 5,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+        "model_config": "english"
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5066828727722168,
+      "device": "mps",
+      "generation_seconds": 7.5262575410015415,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-5-speed-1.00-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.7,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+        "model_config": "english"
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5013653039932251,
+      "device": "mps",
+      "generation_seconds": 5.215821874997346,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.70-steps-1-speed-1.00-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+        "model_config": "english_drifting_26-09"
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.4951612055301666,
+      "device": "mps",
+      "generation_seconds": 5.172233417004463,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-english_drifting_26-09-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+        "model_config": "english",
+        "noise_clamp": 0.3,
+        "eos_threshold": null,
+        "frames_after_eos": null
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5740795135498047,
+      "device": "mps",
+      "generation_seconds": 7.642748874990502,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-noise-0.30-eos-default-frames-auto-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+        "model_config": "english",
+        "noise_clamp": 0.5,
+        "eos_threshold": null,
+        "frames_after_eos": null
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5323499441146851,
+      "device": "mps",
+      "generation_seconds": 5.510875916996156,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-noise-0.50-eos-default-frames-auto-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+        "model_config": "english",
+        "noise_clamp": 0.3,
+        "eos_threshold": -3.0,
+        "frames_after_eos": null
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5721026659011841,
+      "device": "mps",
+      "generation_seconds": 6.353131666997797,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-noise-0.30-eos--3.00-frames-auto-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+        "model_config": "english",
+        "noise_clamp": 0.3,
+        "eos_threshold": -5.0,
+        "frames_after_eos": null
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5740795135498047,
+      "device": "mps",
+      "generation_seconds": 6.259016416996019,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-noise-0.30-eos--5.00-frames-auto-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+        "model_config": "english",
+        "noise_clamp": 0.3,
+        "eos_threshold": null,
+        "frames_after_eos": 1
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5446954369544983,
+      "device": "mps",
+      "generation_seconds": 6.114952042000368,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-noise-0.30-eos-default-frames-1-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+        "model_config": "english",
+        "noise_clamp": 0.3,
+        "eos_threshold": null,
+        "frames_after_eos": 3
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5740795135498047,
+      "device": "mps",
+      "generation_seconds": 6.48686804198951,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-noise-0.30-eos-default-frames-3-english-reference.wav"
     }
   ]
 }
