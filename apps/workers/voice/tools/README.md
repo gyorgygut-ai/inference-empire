@@ -9,12 +9,12 @@ Run the three temperature trials for Hedwig and Peppuccino:
 
 ```sh
 uv run --script apps/workers/voice/tools/score_reference_voice.py \
-  --output-dir /private/var/folders/mz/xc2ghbrx02n6t_thr20cwcc80000gn/T/opencode/voice-iteration \
   apps/workers/voice/references/hedwig \
   apps/workers/voice/references/peppuccino
 ```
 
-Generated WAVs are written to the output directory; each manifest receives the
-temperature, benchmark, model, score, and output path for each run. The defaults
-are temperature `0.2`, `0.3`, and `0.4`; use repeated `--temperature` options to
-override them.
+Generated WAVs are always retained under `apps/workers/voice/references/.artifacts/`;
+each manifest receives the temperature, benchmark, model, score, and output path
+for each run. The defaults are temperature `0.2`, `0.3`, and `0.4`; use repeated
+`--temperature` options to override them. `--output-dir` can override the artifact
+directory when needed.

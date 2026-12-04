@@ -56,6 +56,7 @@ archive/
 
 # Generated files
 **/manifest.json
+apps/workers/voice/references/.artifacts/**
 *.shortcut
 **/hf-cache/
 **/.build/

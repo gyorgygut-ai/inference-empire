@@ -30,6 +30,7 @@ BENCHMARK_TEXT = (
 SAMPLE_RATE = 24_000
 VERIFIER_SAMPLE_RATE = 16_000
 SPEAKER_MODEL_ID = "speechbrain/spkrec-ecapa-voxceleb"
+ARTIFACT_DIR = Path(__file__).resolve().parents[1] / "references" / ".artifacts"
 logger = logging.getLogger("score_reference_voice")
 
 
@@ -147,7 +148,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Generate and score Pocket TTS reference-voice samples.")
     parser.add_argument("voice_dirs", nargs="+", type=Path)
     parser.add_argument("--temperature", action="append", type=float, dest="temperatures")
-    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, default=ARTIFACT_DIR)
     args = parser.parse_args()
     token = os.environ.get("SECRET_HUGGINGFACE_TOKEN", "").strip()
     if not token:
