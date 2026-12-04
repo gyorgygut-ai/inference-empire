@@ -4,7 +4,7 @@ Realtime voice worker. Client connects directly over WebRTC.
 
 ## LLM provider
 
-- Route OpenAI-compatible Chat Completions requests through the GPT-OSS/Groq router profile; do not call Groq directly or route through `worker-llm`.
+- Route OpenAI-compatible Chat Completions requests through the GPT-OSS/Groq router profile; do not call Groq directly.
 - In dev, use the local router at `http://127.0.0.1:${DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT}` and its `SECRET_ROUTER_FLUX2_AUTH_TOKEN` credential.
 - On deploy, use `router_openai_gpt_oss_20b` and the same router credential; the voice worker must not receive the Groq API key.
 - Keep `openai/gpt-oss-20b`, streaming, temperature `0.7`, low reasoning effort, hidden reasoning, and the configured completion-token cap.
