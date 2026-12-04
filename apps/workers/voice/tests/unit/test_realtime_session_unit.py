@@ -45,6 +45,7 @@ class StubInferenceClient:
     def __init__(self) -> None:
         self.fail_stage: str | None = None
         self.transcriptions = 0
+        self.transcription_durations: list[float] = []
         self.messages: list[list[dict[str, str]]] = []
         self.speech_requests: list[tuple[str, str, bytes | None]] = []
         self.stream_started = threading.Event()
@@ -62,6 +63,7 @@ class StubInferenceClient:
         samples, sample_rate = sf.read(io.BytesIO(audio), dtype="float32")
         assert sample_rate == SAMPLE_RATE
         assert samples.ndim == 1
+        self.transcription_durations.append(len(samples) / sample_rate)
         if self.fail_stage == "stt":
             raise RuntimeError("stub transcription failure")
         return "fixture transcript"
@@ -365,6 +367,16 @@ def test_run_turn_forwards_selected_reference_to_tts(worker, monkeypatch, tmp_pa
         "GUT",
         reference_audio,
     )
+
+
+def test_transcribe_turn_pads_short_audio_before_stt(worker):
+    import shared.worker_voice as worker_voice
+
+    _, _, inference = worker
+    audio = np.full(SAMPLE_RATE // 4, 5_000, dtype=np.int16)
+
+    assert worker_voice.transcribe_turn(audio, SAMPLE_RATE, inference) == "fixture transcript"
+    assert inference.transcription_durations == [1.0]
 
 
 def test_session_tokens_expire(monkeypatch):
@@ -746,9 +758,32 @@ def test_inference_client_reads_router_settings_from_environment(monkeypatch):
 
     client = InferenceClient.from_env()
 
+    assert client.stt == InferenceEndpoint(
+        "https://stt.example", "stt-key", "parakeet_tdt_0_6b_v3", 256
+    )
     assert client.llm == InferenceEndpoint(
         "http://127.0.0.1:3100", "router-key", "openai/gpt-oss-20b", 256
     )
+
+
+def test_inference_client_sends_configured_stt_model():
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"text": "fixture transcript"})
+
+    stt = InferenceEndpoint(
+        "https://stt.example", "stt-key", "parakeet_tdt_0_6b_v3"
+    )
+    other = InferenceEndpoint("https://other.example", "other-key")
+    client = InferenceClient(
+        stt, other, other, transport=httpx.MockTransport(respond)
+    )
+
+    assert client.transcribe(make_wav(), "fixture.wav") == "fixture transcript"
+    model_part = requests[0].content.split(b'name="model"\r\n\r\n', 1)[1]
+    assert model_part.split(b"\r\n", 1)[0] == b"parakeet_tdt_0_6b_v3"
 
 
 def test_inference_client_streams_llm_content_events():

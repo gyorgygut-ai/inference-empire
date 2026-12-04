@@ -11,6 +11,7 @@ from shared.worker_voice import SYSTEM_MESSAGE, run_turn
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "message.wav"
 SAMPLE_RATE = 24_000
+STT_MODEL = "parakeet_tdt_0_6b_v3"
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,7 @@ BACKENDS = {
             os.environ["STUB_STT_AUDIO_TRANSCRIPTIONS_API_URL"].rstrip("/"),
             os.environ["STUB_STT_AUDIO_TRANSCRIPTIONS_API_KEY"],
             "/v1/audio/transcriptions",
+            STT_MODEL,
         ),
         llm=Service(
             os.environ["REAL_LLM_CHAT_COMPLETIONS_API_URL"].rstrip("/"),
@@ -56,6 +58,7 @@ BACKENDS = {
             os.environ["REAL_STT_AUDIO_TRANSCRIPTIONS_API_URL"].rstrip("/"),
             os.environ["REAL_STT_AUDIO_TRANSCRIPTIONS_API_KEY"],
             "/v1/audio/transcriptions",
+            STT_MODEL,
         ),
         llm=Service(
             os.environ["REAL_LLM_CHAT_COMPLETIONS_API_URL"].rstrip("/"),
@@ -127,7 +130,7 @@ def test_stt_transcribes_fixture_audio(backend: Backend) -> None:
     response = httpx.post(
         f"{backend.stt.url}{backend.stt.path}",
         headers={"Authorization": f"Bearer {backend.stt.token}"},
-        data={"model": "configured", "response_format": "json"},
+        data={"model": backend.stt.model, "response_format": "json"},
         files={"file": (FIXTURE.name, FIXTURE.read_bytes(), "audio/wav")},
         timeout=120,
     )

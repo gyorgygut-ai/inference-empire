@@ -83,6 +83,20 @@ def _restrict_to_relay_protocols(connections: list) -> None:
             raise AssertionError("ICE gathering produced no TURN relay candidate")
 
 
+def _relay_only_sdp(sdp: str) -> str:
+    lines = sdp.splitlines()
+    candidates = [line for line in lines if line.startswith("a=candidate:")]
+    relay_candidates = [line for line in candidates if " typ relay " in line]
+    if not relay_candidates:
+        raise AssertionError("ICE offer contains no TURN relay candidate")
+    filtered = [
+        line
+        for line in lines
+        if not line.startswith("a=candidate:") or " typ relay " in line
+    ]
+    return "\r\n".join(filtered) + "\r\n"
+
+
 async def _client_secret(client: httpx.AsyncClient, voice: object = UNSET):
     session = {} if voice is UNSET else {"voice": voice}
     response = await client.post(
@@ -193,7 +207,13 @@ async def _start_call(
             answer = await client.post(
                 f"{BASE}/v1/realtime/calls",
                 headers={"Authorization": f"Bearer {secret['value']}"},
-                data={"sdp": peer.localDescription.sdp},
+                data={
+                    "sdp": (
+                        _relay_only_sdp(peer.localDescription.sdp)
+                        if relay_only
+                        else peer.localDescription.sdp
+                    )
+                },
             )
             assert answer.status_code == 200, answer.text
             assert answer.headers.get("content-type", "").startswith("application/sdp")
@@ -226,7 +246,7 @@ async def _start_call(
 async def _wait_for_audio(received_audio: asyncio.Event, messages: list[str]) -> None:
     waiter = asyncio.create_task(received_audio.wait())
     try:
-        deadline = asyncio.get_running_loop().time() + 120
+        deadline = asyncio.get_running_loop().time() + 30
         while not waiter.done():
             for message in messages:
                 try:
@@ -313,7 +333,7 @@ async def _call_returns_audio() -> bool:
     )
     try:
         await _wait_for_audio(received_audio, messages)
-        await asyncio.wait_for(voice_finished.wait(), timeout=120)
+        await asyncio.wait_for(voice_finished.wait(), timeout=30)
         connected_at = timings.get("connected_at")
         first_audible_at = timings.get("first_audible_at")
         last_audible_at = timings.get("last_audible_at")
@@ -398,7 +418,7 @@ async def _silent_turn_recovers(tmp_path: Path) -> bool:
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(24_000)
-        wav.writeframes(bytes(int(24_000 * 2.4 * 2)))
+        wav.writeframes(bytes(int(24_000 * 3.6 * 2)))
 
     peer, player, sender, received_audio, output_rms, messages, _ = await _start_call(
         "alloy", silence_path
@@ -421,7 +441,7 @@ async def _silent_turn_recovers(tmp_path: Path) -> bool:
         if valid_player.audio is None:
             return False
         sender.replaceTrack(valid_player.audio)
-        await asyncio.wait_for(received_audio.wait(), timeout=120)
+        await asyncio.wait_for(received_audio.wait(), timeout=30)
         return max(output_rms, default=0) > 32
     finally:
         await peer.close()

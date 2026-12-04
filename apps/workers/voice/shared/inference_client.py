@@ -25,6 +25,7 @@ TRACE_ID: contextvars.ContextVar[str] = contextvars.ContextVar("voice_trace_id",
 INFERENCE_TIMEOUT = httpx.Timeout(connect=2.0, read=120.0, write=2.0, pool=1.0)
 LLM_TIMEOUT = httpx.Timeout(connect=2.0, read=120.0, write=2.0, pool=1.0)
 TTS_TIMEOUT = httpx.Timeout(connect=2.0, read=120.0, write=2.0, pool=1.0)
+STT_MODEL = "parakeet_tdt_0_6b_v3"
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,7 @@ class InferenceClient:
                 "STT Audio Transcriptions",
                 os.environ.get("STT_AUDIO_TRANSCRIPTIONS_API_URL"),
                 os.environ.get("STT_AUDIO_TRANSCRIPTIONS_API_KEY"),
+                model=STT_MODEL,
             ),
             llm=endpoint(
                 "LLM Chat Completions",
@@ -176,7 +178,7 @@ class InferenceClient:
             self.stt,
             "/v1/audio/transcriptions",
             files={"file": (filename, audio, "audio/wav")},
-            data={"model": "configured", "response_format": "json"},
+            data={"model": self.stt.model, "response_format": "json"},
         )
         try:
             text = response.json()["text"]

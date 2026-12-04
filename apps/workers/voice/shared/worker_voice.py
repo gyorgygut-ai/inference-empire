@@ -44,12 +44,13 @@ REFERENCE_VOICES_DIR = Path(
         str(Path(__file__).resolve().parents[1] / "references"),
     )
 ).resolve()
-TURN_AUDIO_CHUNK_DURATION = 0.3
+TURN_AUDIO_CHUNK_DURATION = 0.6
+MIN_STT_AUDIO_DURATION_SECONDS = 1.0
 # Let silence reach on_turn so the existing audio validator can emit its error.
 TURN_STARTED_TALKING_THRESHOLD = -0.001
 TURN_SPEECH_THRESHOLD = 0.1
 TURN_HEARTBEAT_SECONDS = 15
-TURN_SILENCE_ERROR_DURATION = 1.9
+TURN_SILENCE_ERROR_DURATION = 2.0
 TURN_ACTIVE_AUDIO_RMS_THRESHOLD = 0.005
 VOICE_RESPONSE_INSTRUCTIONS = (
     "You are a real-time spoken voice assistant. Answer as if speaking aloud in a natural conversation. "
@@ -261,6 +262,10 @@ def transcribe_turn(
     if sample_rate != SAMPLE_RATE:
         raise TurnError("stt", "input sample rate is not 24 kHz")
     samples = _float_audio(audio)
+    minimum_sample_count = int(SAMPLE_RATE * MIN_STT_AUDIO_DURATION_SECONDS)
+    if samples.size < minimum_sample_count:
+        padding = minimum_sample_count - samples.size
+        samples = np.pad(samples, (padding // 2, padding - padding // 2))
     try:
         transcript = client.transcribe(_wav_bytes(samples), "audio.wav")
         if not transcript.strip():
@@ -492,6 +497,7 @@ def build_app(
                 logger.info("[voice-trace] trace_id=%s event=turn.response-pipeline.started session=%s elapsed_ms=%d", trace_id, session_id, round((time.monotonic() - turn_started) * 1000))
                 total_square_sum = 0.0
                 total_samples = 0
+                audio_chunks = 0
                 audible = False
                 while True:
                     try:
@@ -525,6 +531,15 @@ def build_app(
                         np.sum(np.square(chunk_samples.astype(np.float64)))
                     )
                     total_samples += chunk_samples.size
+                    audio_chunks += 1
+                    if audio_chunks == 1:
+                        logger.info(
+                            "[voice-trace] trace_id=%s event=turn.audio.first-chunk session=%s samples=%d peak=%d",
+                            trace_id,
+                            session_id,
+                            chunk_samples.size,
+                            int(np.max(np.abs(chunk_samples.astype(np.int32)))),
+                        )
                     yield SAMPLE_RATE, chunk_samples.reshape(1, -1)
                 await producer_task
                 logger.info(
