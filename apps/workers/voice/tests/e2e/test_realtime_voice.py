@@ -180,6 +180,7 @@ async def _start_call(
                         timings.setdefault("first_audible_at", time.perf_counter())
                         timings["last_audible_at"] = time.perf_counter()
                         timings["audible_samples"] = timings.get("audible_samples", 0) + frame.to_ndarray().size
+                        timings["audible_seconds"] = timings.get("audible_seconds", 0) + frame.samples / frame.sample_rate
                     received_audio.set()
                     if voice_finished is not None:
                         if voice_end_timer is not None:
@@ -386,6 +387,8 @@ async def _call_returns_audio() -> bool:
         response_transcript = _transcribe_client_audio(
             _client_audio_wav(received_frames), "client-received-response.wav"
         )
+        assert timings.get("audible_seconds", 0) >= 0.5, "received response audio was truncated"
+        assert response_transcript.strip(), "received response audio contained no recognizable speech"
         print(f"[voice-client] input_transcript={input_transcript}")
         print(f"[voice-client] received_response_transcript={response_transcript}")
         return True

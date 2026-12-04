@@ -13,6 +13,7 @@ import wave
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
+from urllib.error import HTTPError
 from urllib.parse import urlparse
 from urllib.request import Request as UrlRequest
 from urllib.request import urlopen
@@ -138,8 +139,14 @@ def transcribe(request: Input, model: Any | None = None) -> Output:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urlopen(bridge_request, timeout=120) as response:
-            return transcription_output(json.load(response)["text"])
+        try:
+            with urlopen(bridge_request, timeout=120) as response:
+                return transcription_output(json.load(response)["text"])
+        except HTTPError as error:
+            bridge_error = error.read().decode("utf-8", errors="replace")
+            if error.code == 422 and "Transcription was empty" in bridge_error:
+                raise ValueError("Transcription returned an empty transcript") from error
+            raise
     engine = model if model is not None else load_model()
     suffix = Path(request.filename or "audio.wav").suffix or ".audio"
     with tempfile.NamedTemporaryFile(suffix=suffix) as audio_file:

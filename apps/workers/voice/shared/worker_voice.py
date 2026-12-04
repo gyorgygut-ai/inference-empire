@@ -581,7 +581,7 @@ def build_app(
             started_talking_threshold=TURN_STARTED_TALKING_THRESHOLD,
             speech_threshold=TURN_SPEECH_THRESHOLD,
         ),
-        can_interrupt=True,
+        can_interrupt=False,
         expected_layout="mono",
         input_sample_rate=SAMPLE_RATE,
         output_sample_rate=SAMPLE_RATE,

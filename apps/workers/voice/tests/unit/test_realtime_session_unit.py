@@ -431,7 +431,7 @@ def test_build_app_handler_audio_history_failure_and_cleanup(worker):
     handler = app.state.stream.event_handler
     assert isinstance(handler, ReplyOnPause)
     assert app.state.stream.concurrency_limit == 2
-    assert handler.can_interrupt is True
+    assert handler.can_interrupt is False
     silence = np.zeros(int(SAMPLE_RATE * TURN_AUDIO_CHUNK_DURATION), dtype=np.int16)
     assert handler.determine_pause(silence, SAMPLE_RATE, handler.state.new())
     samples = np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16)
@@ -497,6 +497,31 @@ def test_handler_emits_audio_before_tts_generation_finishes(worker):
     asyncio.run(run())
 
 
+def test_handler_delivers_every_tts_chunk_in_order(worker):
+    _, app, inference = worker
+    expected = [
+        np.array([4_000, -4_000], dtype=np.int16),
+        np.array([6_000, -6_000], dtype=np.int16),
+        np.array([8_000, -8_000], dtype=np.int16),
+    ]
+
+    def stream_speak(text, voice, reference_audio=None):
+        inference.speech_requests.append((text, voice, reference_audio))
+        yield from expected
+
+    inference.stream_speak = stream_speak
+    frames = process_turn(
+        app,
+        "complete-audio-session",
+        np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16),
+        StubDataChannel(),
+    )
+    actual = np.concatenate([audio.reshape(-1) for _, audio in frames])
+
+    np.testing.assert_array_equal(actual, np.concatenate(expected))
+    assert actual.size == sum(chunk.size for chunk in expected)
+
+
 def test_handler_starts_tts_before_llm_stream_finishes(worker, monkeypatch):
     _, app, inference = worker
     llm_started = threading.Event()
@@ -541,16 +566,13 @@ def test_handler_starts_tts_before_llm_stream_finishes(worker, monkeypatch):
     asyncio.run(run())
 
 
-def test_handler_barge_in_stops_active_reply_and_allows_next_turn(worker, monkeypatch):
+def test_handler_speech_during_reply_does_not_interrupt_audio(worker, monkeypatch):
     _, app, inference = worker
     handler = app.state.stream.event_handler
-    turn_handler = app.state.turn_handler
     inference.stream_started.clear()
     inference.stream_finished.clear()
     inference.release_stream.clear()
     samples = np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16)
-    interrupted = threading.Event()
-
     async def run():
         loop = asyncio.get_running_loop()
         handler._loop = loop
@@ -566,22 +588,17 @@ def test_handler_barge_in_stops_active_reply_and_allows_next_turn(worker, monkey
             assert rate == SAMPLE_RATE and audio.dtype == np.int16
             assert inference.stream_started.wait(timeout=1)
             await asyncio.to_thread(handler.receive, (SAMPLE_RATE, samples))
-            assert interrupted.wait(timeout=1)
             assert not inference.stream_finished.is_set()
+            inference.release_stream.set()
+            remaining = [frame async for frame in reply]
+            assert len(remaining) == 1
+            assert inference.stream_finished.is_set()
         finally:
             inference.release_stream.set()
             await reply.aclose()
             current_channel.reset(channel_token)
             current_context.reset(context_token)
 
-    async def tracked_turn(audio):
-        try:
-            async for frame in turn_handler(audio):
-                yield frame
-        finally:
-            interrupted.set()
-
-    monkeypatch.setattr(app.state, "turn_handler", tracked_turn)
     asyncio.run(run())
 
     next_turn = process_turn(
@@ -591,6 +608,8 @@ def test_handler_barge_in_stops_active_reply_and_allows_next_turn(worker, monkey
     assert len(inference.speech_requests) == 2
     assert [message["role"] for message in app.state.histories.get("barge-in-session")] == [
         "system",
+        "user",
+        "assistant",
         "user",
         "assistant",
     ]
@@ -707,6 +726,34 @@ def test_invalid_audio_emits_turn_error_and_session_recovers(worker):
     audible = np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16)
     assert process_turn(app, "session", audible, channel)
     assert inference.transcriptions == 1
+
+
+def test_stt_422_error_is_reported_and_session_recovers(worker):
+    _, app, inference = worker
+    original_transcribe = inference.transcribe
+    attempts = 0
+
+    def reject_once(audio, filename):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("STT endpoint returned HTTP 422")
+        return original_transcribe(audio, filename)
+
+    inference.transcribe = reject_once
+    channel = StubDataChannel()
+    audible = np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16)
+
+    assert process_turn(app, "stt-recovery-session", audible, channel) == []
+    assert json.loads(channel.messages[-1]) == {
+        "type": "error",
+        "message": "stt failed",
+    }
+    recovered_audio = process_turn(app, "stt-recovery-session", audible, channel)
+
+    assert recovered_audio
+    assert attempts == 2
+    assert inference.speech_requests
 
 
 def test_inference_client_sends_history_to_llm():

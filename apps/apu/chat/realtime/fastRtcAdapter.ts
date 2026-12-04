@@ -126,6 +126,33 @@ const waitForIceGathering = (peer: RTCPeerConnection) =>
     peer.addEventListener("connectionstatechange", onStateChange)
   })
 
+export const playRemoteAudio = async (
+  audio: Pick<HTMLAudioElement, "srcObject" | "play" | "paused" | "muted" | "volume" | "readyState">,
+  stream: MediaStream,
+  traceId: string,
+  onPlaybackError: (error: Error) => void,
+) => {
+  audio.srcObject = stream
+  try {
+    await audio.play()
+    trace(traceId, "audio.play.resolved", {
+      paused: audio.paused,
+      muted: audio.muted,
+      volume: audio.volume,
+      readyState: audio.readyState,
+    })
+  } catch (error) {
+    trace(traceId, "audio.play.rejected", {
+      errorName: error instanceof DOMException ? error.name : "unknown",
+      paused: audio.paused,
+      muted: audio.muted,
+      volume: audio.volume,
+      readyState: audio.readyState,
+    })
+    onPlaybackError(error instanceof Error ? error : new Error("Audio playback failed"))
+  }
+}
+
 export const postFastRtcOffer = async (
   workerUrl: string,
   token: string,
@@ -184,6 +211,7 @@ const connectFastRtc = async (
   token: string,
   rtcConfiguration: RTCConfiguration,
   traceId: string,
+  onPlaybackError: (error: Error) => void,
 ) => {
   if (!workerUrl) throw new Error("Voice worker URL is not configured")
 
@@ -208,22 +236,7 @@ const connectFastRtc = async (
       })
       const [stream] = streams
       if (!stream) return
-      audio.srcObject = stream
-      void audio.play().then(
-        () => trace(traceId, "audio.play.resolved", {
-          paused: audio.paused,
-          muted: audio.muted,
-          volume: audio.volume,
-          readyState: audio.readyState,
-        }),
-        (error: unknown) => trace(traceId, "audio.play.rejected", {
-          errorName: error instanceof DOMException ? error.name : "unknown",
-          paused: audio.paused,
-          muted: audio.muted,
-          volume: audio.volume,
-          readyState: audio.readyState,
-        }),
-      )
+      void playRemoteAudio(audio, stream, traceId, onPlaybackError)
     })
     peer.addEventListener("connectionstatechange", () => trace(traceId, "rtc.connection-state", {
       connectionState: peer.connectionState,
@@ -345,13 +358,14 @@ export const fastRtcAdapter: RealtimeAdapter = {
     const rtcConfiguration = readRtcConfiguration(
       token.config.providerOptions?.rtcConfiguration,
     )
+    const events = createRealtimeEventEmitter()
     const { peer, audioTransceiver, dataChannel, audio, statsTimer } = await connectFastRtc(
       workerUrl,
       token.token,
       rtcConfiguration,
       traceId,
+      (error) => events.emit("error", { error }),
     )
-    const events = createRealtimeEventEmitter()
     let localStream: MediaStream | undefined
 
     peer.addEventListener("connectionstatechange", () => {
