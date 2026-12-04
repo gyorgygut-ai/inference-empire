@@ -46,7 +46,7 @@ def build_app() -> FastAPI:
             raise HTTPException(status_code=422, detail="input is required")
         if body.get("response_format", "pcm") != "pcm":
             raise HTTPException(status_code=422, detail="Only pcm response_format is supported")
-        if (body.get("voice") or "alloy").casefold() != "alloy" and not body.get(
+        if (body.get("voice") or "alba").casefold() not in ("alba", "alloy") and not body.get(
             "reference_audio_base64"
         ):
             raise HTTPException(status_code=422, detail="Voice conditioning is required")

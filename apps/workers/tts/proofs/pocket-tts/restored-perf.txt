@@ -1,0 +1,98 @@
+
+ NX   Running target test-performance-dev for project worker-tts and 3 tasks it depends on:
+
+
+
+> nx run schemas:build-pydantic  [local cache]
+
+> uv run --locked --group dev python packages/schemas/tools/generate_pydantic.py --source=packages/schemas/workers/voice_tts_audio_speech.schema.json --out=apps/workers/tts/dist/contract_tts_audio_speech.py
+
+/Users/gyorgygutai/Projects/personal/inference-empire/.venv/lib/python3.11/site-packages/datamodel_code_generator/format.py:547: FutureWarning: Default formatters will change to builtin. Set --formatters or --preset explicitly; see --help. Run datamodel-codegen with --recommend-options on one schema to pick a preset and options for it (experimental).
+  warn_deprecated(
+
+> nx run worker-tts:prebuild  [local cache]
+
+Waiting for worker-tts:dev-local in another nx process
+
+> nx run worker-tts:test-performance-dev
+
+(node:7434) Warning: Failed to load the ES module: /Users/gyorgygutai/Projects/personal/inference-empire/tools/dotenvx/src/run-commands.ts. Make sure to set "type": "module" in the nearest package.json file or use the .mjs extension.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[2m> [22mnpm run k6:install && .tools/k6/1.8.3/k6 run apps/workers/tts/tests/performance.js
+
+
+> inference-tooling@0.1.0 k6:install
+> node tools/k6/install.mjs
+
+k6 1.8.3 already installed at /Users/gyorgygutai/Projects/personal/inference-empire/.tools/k6/1.8.3/k6
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: apps/workers/tts/tests/performance.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 1 max VUs, 10m30s max duration (incl. graceful stop):
+              * default: 10 iterations shared among 1 VUs (maxDuration: 10m0s, gracefulStop: 30s)
+
+
+running (00m01.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+default   [   0% ] 1 VUs  00m01.0s/10m0s  00/10 shared iters
+
+running (00m02.0s), 1/1 VUs, 1 complete and 0 interrupted iterations
+default   [  10% ] 1 VUs  00m02.0s/10m0s  01/10 shared iters
+
+running (00m03.0s), 1/1 VUs, 2 complete and 0 interrupted iterations
+default   [  20% ] 1 VUs  00m03.0s/10m0s  02/10 shared iters
+
+running (00m04.0s), 1/1 VUs, 2 complete and 0 interrupted iterations
+default   [  20% ] 1 VUs  00m04.0s/10m0s  02/10 shared iters
+
+running (00m05.0s), 1/1 VUs, 3 complete and 0 interrupted iterations
+default   [  30% ] 1 VUs  00m05.0s/10m0s  03/10 shared iters
+
+running (00m06.0s), 1/1 VUs, 4 complete and 0 interrupted iterations
+default   [  40% ] 1 VUs  00m06.0s/10m0s  04/10 shared iters
+
+running (00m07.0s), 1/1 VUs, 5 complete and 0 interrupted iterations
+default   [  50% ] 1 VUs  00m07.0s/10m0s  05/10 shared iters
+
+running (00m08.0s), 1/1 VUs, 5 complete and 0 interrupted iterations
+default   [  50% ] 1 VUs  00m08.0s/10m0s  05/10 shared iters
+
+running (00m09.0s), 1/1 VUs, 6 complete and 0 interrupted iterations
+default   [  60% ] 1 VUs  00m09.0s/10m0s  06/10 shared iters
+
+running (00m10.0s), 1/1 VUs, 7 complete and 0 interrupted iterations
+default   [  70% ] 1 VUs  00m10.0s/10m0s  07/10 shared iters
+
+running (00m11.0s), 1/1 VUs, 8 complete and 0 interrupted iterations
+default   [  80% ] 1 VUs  00m11.0s/10m0s  08/10 shared iters
+
+running (00m12.0s), 1/1 VUs, 8 complete and 0 interrupted iterations
+default   [  80% ] 1 VUs  00m12.0s/10m0s  08/10 shared iters
+
+running (00m13.0s), 1/1 VUs, 9 complete and 0 interrupted iterations
+default   [  90% ] 1 VUs  00m13.0s/10m0s  09/10 shared iters
+worker-tts.time_to_first_output.value=63.36ms
+worker-tts.time_to_first_output.budget.acceptable.value=100ms ✅
+worker-tts.time_to_first_output.budget.awesome.value=100ms ✅
+
+running (00m13.4s), 0/1 VUs, 10 complete and 0 interrupted iterations
+default ✓ [ 100% ] 1 VUs  00m13.4s/10m0s  10/10 shared iters
+
+
+
+ NX   Successfully ran target test-performance-dev for project worker-tts and 3 tasks it depends on
+
+Nx read the output from the cache instead of running the command for 2 out of 4 tasks.
+
+  Run duration:      14.7s
+  Cache:             2/4 hit (50%)
+  Critical path:     14.6s (1 task)
+  Recoverable time:  <1ms

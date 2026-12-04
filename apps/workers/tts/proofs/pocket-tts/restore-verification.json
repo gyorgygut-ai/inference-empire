@@ -1,0 +1,10 @@
+{
+  "model": "pocket-tts 4.0.1",
+  "status": 200,
+  "content_type": "audio/pcm",
+  "sample_rate": 24000,
+  "pcm_bytes": 46080,
+  "duration_s": 0.96,
+  "rms": 3034.94,
+  "model_load_ms": 15331
+}
