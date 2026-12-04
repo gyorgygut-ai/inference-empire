@@ -1,9 +1,6 @@
-import base64
-import io
 import json
 import os
 import urllib.request
-import wave
 
 
 def main() -> None:
@@ -11,9 +8,9 @@ def main() -> None:
         f"{os.environ['TTS_AUDIO_SPEECH_API_URL'].rstrip('/')}/v1/audio/speech",
         data=json.dumps(
             {
-                "model": "resembleai_chatterbox_tts",
+                "model": "pocket-tts",
                 "input": "This is a local Apple Silicon MPS speech test.",
-                "response_format": "wav",
+                "response_format": "pcm",
                 "voice": "alloy",
             }
         ).encode(),
@@ -25,17 +22,13 @@ def main() -> None:
     )
     with urllib.request.urlopen(request, timeout=600) as response:
         assert response.status == 200, f"TTS returned HTTP {response.status}"
-        output = json.load(response)
+        audio = response.read()
+        assert response.headers.get_content_type() == "audio/pcm"
+        assert int(response.headers["X-Sample-Rate"]) == 24_000
 
-    audio = base64.b64decode(output["audio_base64"], validate=True)
-    with wave.open(io.BytesIO(audio), "rb") as wav:
-        frames = wav.readframes(wav.getnframes())
-        assert wav.getframerate() == 24_000, "TTS sample rate was not 24 kHz"
-        assert wav.getnchannels() == 1, "TTS output was not mono"
-        assert wav.getsampwidth() == 2, "TTS output was not 16-bit PCM"
-        assert frames and any(frames), "TTS output was empty or silent"
+    assert len(audio) % 2 == 0 and any(audio), "TTS output was empty or silent"
 
-    print(f"PASS: local MPS TTS returned non-silent 24 kHz mono WAV ({len(audio)} bytes)")
+    print(f"PASS: local MPS TTS returned non-silent 24 kHz mono PCM ({len(audio)} bytes)")
 
 
 if __name__ == "__main__":

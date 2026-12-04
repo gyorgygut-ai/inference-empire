@@ -48,7 +48,7 @@ def test_stt_missing_or_invalid_token_returns_401(client):
     r = client.post(
         "/v1/audio/transcriptions",
         files={"file": ("audio.wav", b"", "audio/wav")},
-        data={"model": "faster_whisper_large_v3"},
+        data={"model": "parakeet_tdt_0_6b_v3"},
     )
     assert r.status_code == 401, "missing token not rejected"
 
@@ -57,7 +57,7 @@ def test_stt_missing_or_invalid_token_returns_401(client):
         "/v1/audio/transcriptions",
         headers={"Authorization": "Bearer bad"},
         files={"file": ("audio.wav", b"", "audio/wav")},
-        data={"model": "faster_whisper_large_v3"},
+        data={"model": "parakeet_tdt_0_6b_v3"},
     )
     assert r.status_code == 401, "invalid token not rejected"
 
@@ -67,7 +67,7 @@ def test_stt_missing_or_invalid_token_response_error(client):
         "/v1/audio/transcriptions",
         headers={"Authorization": "Bearer bad"},
         files={"file": ("audio.wav", b"", "audio/wav")},
-        data={"model": "faster_whisper_large_v3"},
+        data={"model": "parakeet_tdt_0_6b_v3"},
     )
     assert r.status_code == 401
     assert "detail" in r.json(), "missing detail in error response"
@@ -90,7 +90,7 @@ def test_stt_invalid_audio_returns_422(client, audio):
         "/v1/audio/transcriptions",
         headers={"Authorization": f"Bearer {STT_API_KEY}"},
         files={"file": ("audio.wav", audio, "audio/wav")},
-        data={"model": "faster_whisper_large_v3"},
+        data={"model": "parakeet_tdt_0_6b_v3"},
     )
     assert response.status_code == 422
     assert "detail" in response.json()
@@ -102,7 +102,7 @@ def test_stt_valid_fixture_returns_200(client):
         "/v1/audio/transcriptions",
         headers={"Authorization": f"Bearer {STT_API_KEY}"},
         files={"file": ("audio.wav", audio, "audio/wav")},
-        data={"model": "faster_whisper_large_v3"},
+        data={"model": "parakeet_tdt_0_6b_v3"},
     )
     assert r.status_code == 200, "valid audio request failed"
 
@@ -113,7 +113,7 @@ def test_stt_valid_fixture_response_text_non_empty(client):
         "/v1/audio/transcriptions",
         headers={"Authorization": f"Bearer {STT_API_KEY}"},
         files={"file": ("audio.wav", audio, "audio/wav")},
-        data={"model": "faster_whisper_large_v3"},
+        data={"model": "parakeet_tdt_0_6b_v3"},
     )
     assert r.status_code == 200
     data = r.json()

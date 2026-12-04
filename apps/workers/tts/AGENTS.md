@@ -17,21 +17,22 @@ Authenticate every Hugging Face Hub request with `SECRET_HUGGINGFACE_TOKEN`. Pas
   - Reject missing or invalid tokens with `401`.
 - **Outcome**: Only callers with the configured API key can request speech synthesis.
 
-**Audio response**:
+**Streaming audio response**:
 
 - **Problem**: Callers need usable speech audio in the response without an R2 artifact.
 - **Acceptance**:
-  - Return JSON containing inline `audio_base64` with WAV audio at `24 kHz` mono.
-  - Reject unsupported `response_format` values with `422`.
-  - For authenticated text requesting WAV, return non-silent audio.
-  - Full-clip synthesis is acceptable until streaming is implemented.
-- **Outcome**: Valid requests return non-silent WAV audio inline.
+  - Return streaming `audio/pcm` bytes from `POST /v1/audio/speech` at `24 kHz` mono, signed 16-bit little-endian PCM.
+  - Reject unsupported `response_format` values with `422`; only `pcm` is supported.
+  - Begin the response only after the first audio chunk is available; stream subsequent chunks as generated.
+  - Authenticated valid text produces non-silent audio.
+- **Outcome**: One OpenAI-compatible speech endpoint streams non-silent PCM audio.
 
 **Voice selection**:
 
 - `voice` defaults to `alloy`; `null` is normalized to `alloy`.
-- `alloy` synthesizes without a reference audio prompt.
+- `alloy` maps to Pocket TTS's built-in `alba` voice and does not require reference audio.
 - A named reference voice requires valid inline `reference_audio_base64` WAV data and synthesizes with that prompt.
+- Chatterbox-only synthesis settings are not accepted or silently ignored.
 
 **Health**:
 

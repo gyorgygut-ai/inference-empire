@@ -58,6 +58,7 @@ archive/
 **/manifest.json
 *.shortcut
 **/hf-cache/
+**/.build/
 
 # Flash
 .flash/

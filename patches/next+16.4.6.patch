@@ -1,0 +1,21 @@
+diff --git a/node_modules/next/dist/client/dev/hot-reloader/app/web-socket.js b/node_modules/next/dist/client/dev/hot-reloader/app/web-socket.js
+index 4c751e0..c4884b8 100644
+--- a/node_modules/next/dist/client/dev/hot-reloader/app/web-socket.js
++++ b/node_modules/next/dist/client/dev/hot-reloader/app/web-socket.js
+@@ -125,14 +125,14 @@ function createWebSocket(staticIndicatorState) {
+         return newWebSocket;
+     }
+     function handleVisibilityChange() {
+-        if (document.visibilityState === 'visible' && webSocket.readyState !== WebSocket.OPEN) {
++        if (document.visibilityState === 'visible' && webSocket.readyState === WebSocket.CLOSED) {
+             reconnections = 0;
+             clearTimeout(timer);
+             init();
+         }
+     }
+     function handleOnlineEvent() {
+-        if (webSocket.readyState !== WebSocket.OPEN) {
++        if (webSocket.readyState === WebSocket.CLOSED) {
+             reconnections = 0;
+             clearTimeout(timer);
+             init();

@@ -12,14 +12,29 @@
     "predev": {
       "executor": "dotenvx:run-commands",
       "options": {
-        "command": "kill-port \"$DEV_STT_WORKER_PORT\""
+        "command": "kill-port \"$DEV_STT_WORKER_PORT\" \"$DEV_STT_FLUIDAUDIO_PORT\""
+      }
+    },
+    "dev-fluidaudio": {
+      "executor": "dotenvx:run-commands",
+      "continuous": true,
+      "cache": false,
+      "dependsOn": ["predev"],
+      "readyWhen": { "url": "http://127.0.0.1:{env.DEV_STT_FLUIDAUDIO_PORT}/health" },
+      "options": {
+        "cwd": "{projectRoot}",
+        "env": {
+          "PORT": "${DEV_STT_FLUIDAUDIO_PORT}",
+          "HF_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}"
+        },
+        "command": "swift run --package-path local/parakeet ParakeetBridge"
       }
     },
     "dev-local": {
       "executor": "dotenvx:run-commands",
       "continuous": true,
       "cache": false,
-      "dependsOn": ["prebuild"],
+      "dependsOn": ["prebuild", { "target": "dev-fluidaudio", "waitFor": "ready" }],
       "readyWhen": { "url": "http://127.0.0.1:{env.DEV_STT_WORKER_PORT}/health" },
       "options": {
         "cwd": "{projectRoot}",
@@ -29,7 +44,8 @@
           "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "STT_DEVICE": "cpu",
-          "STT_COMPUTE_TYPE": "int8"
+          "STT_BACKEND": "fluidaudio",
+          "STT_FLUIDAUDIO_URL": "http://127.0.0.1:${DEV_STT_FLUIDAUDIO_PORT}/transcribe"
         },
         "command": "uv run --locked uvicorn",
         "args": "shared.worker_stt_audio_transcriptions:build_app --factory --host 127.0.0.1 --port \"$DEV_STT_WORKER_PORT\""
@@ -125,6 +141,22 @@
         "cwd": "{projectRoot}",
         "command": "uv run --locked pytest",
         "args": "tests/unit/test_stt_audio_transcriptions_unit.py"
+      }
+    },
+    "test-standalone": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "dependsOn": [
+        { "projects": ["worker-stt"], "target": "dev-local", "waitFor": "ready" }
+      ],
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "env": {
+          "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
+          "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}"
+        },
+        "command": "uv run --locked --project apps/workers/stt python",
+        "args": "apps/workers/stt/tests/standalone_transcription.py"
       }
     },
     "test-acceptance": {

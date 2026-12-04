@@ -2,21 +2,21 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import importlib
 import io
 import logging
 import os
-import platform
-import sys
 import threading
 import time
-import wave
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse
 
 import numpy as np
-from dist.contract_tts_audio_speech import Input, Output
+import soundfile
+from dist.contract_tts_audio_speech import Input  # noqa: TC002
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -27,18 +27,17 @@ from shared.auth import require_bearer_token
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-MODELS = {
-    "resembleai_chatterbox_tts": {
-        "url": "https://huggingface.co/ResembleAI/chatterbox",
-        "path": "./hf-cache/resembleai_chatterbox_tts",
-    },
-}
+SAMPLE_RATE = 24_000
+MODEL_CACHE = Path(__file__).resolve().parents[1] / "hf-cache"
 MODEL_LOCK = threading.RLock()
 MODEL_STATE: Any | None = None
-SAMPLE_RATE = 24_000
-STREAM_CHUNK_SIZE = 25
-logger = logging.getLogger(__name__)
+DEFAULT_VOICE_STATE: Any | None = None
+MODEL_LOAD_SECONDS = 0.0
+VOICE_SETUP_SECONDS = 0.0
+REFERENCE_VOICE_STATES: OrderedDict[str, Any] = OrderedDict()
+REFERENCE_VOICE_CACHE_SIZE = 8
 STREAM_END = object()
+logger = logging.getLogger(__name__)
 
 
 async def _stream_in_single_thread(chunks: Iterator[bytes]):
@@ -61,238 +60,140 @@ async def _stream_in_single_thread(chunks: Iterator[bytes]):
         executor.shutdown(wait=True)
 
 
-def encode_audio(audio: np.ndarray, sample_rate: int) -> Output:
-    samples = np.asarray(audio, dtype=np.float32)
-    samples = np.squeeze(samples)
-    if samples.ndim == 2:
-        if samples.shape[0] <= 8 < samples.shape[1]:
-            samples = samples.mean(axis=0)
-        elif samples.shape[1] <= 8 < samples.shape[0]:
-            samples = samples.mean(axis=1)
-        else:
-            raise ValueError("TTS returned audio with ambiguous channel dimensions")
-    samples = samples.reshape(-1)
-    if samples.size == 0 or not np.isfinite(samples).all():
-        raise ValueError("TTS returned invalid audio")
-    if sample_rate <= 0:
-        raise ValueError("TTS returned an invalid sample rate")
-    if sample_rate != SAMPLE_RATE:
-        output_size = max(1, round(samples.size * SAMPLE_RATE / sample_rate))
-        samples = np.interp(
-            np.linspace(0, samples.size - 1, output_size),
-            np.arange(samples.size),
-            samples,
-        ).astype(np.float32)
-    if float(np.max(np.abs(samples))) < 0.001:
-        raise ValueError("TTS returned silent audio")
-    pcm_samples = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2")
-    buffer = io.BytesIO()
-    with wave.open(buffer, "wb") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)
-        wav.setframerate(SAMPLE_RATE)
-        wav.writeframes(pcm_samples.tobytes())
-    return Output(
-        audio_base64=base64.b64encode(buffer.getvalue()).decode("ascii"),
-        format="wav",
-        sample_rate=SAMPLE_RATE,
-    )
-
-
-def select_device(torch: Any, requested_device: str | None, is_apple_silicon: bool) -> str:
-    requested = (requested_device or "auto").strip().casefold()
-    if requested == "auto":
-        if torch.cuda.is_available():
-            return "cuda"
-        if is_apple_silicon and torch.backends.mps.is_available():
-            return "mps"
-        return "cpu"
-    if requested == "cpu":
-        return "cpu"
-    if requested == "cuda" and torch.cuda.is_available():
-        return "cuda"
-    if requested == "mps" and is_apple_silicon and torch.backends.mps.is_available():
-        return "mps"
-    raise RuntimeError(f"Requested TTS_DEVICE={requested!r} is unavailable")
-
-
 def load_model() -> Any:
-    global MODEL_STATE
+    global MODEL_LOAD_SECONDS, MODEL_STATE
     with MODEL_LOCK:
         if MODEL_STATE is not None:
             return MODEL_STATE
-        hub_constants = importlib.import_module("huggingface_hub.constants")
-        hub_auth = importlib.import_module("huggingface_hub")
-        previous_cache = hub_constants.HF_HUB_CACHE
-        hub_constants.HF_HUB_CACHE = MODELS["resembleai_chatterbox_tts"]["path"]
-        try:
-            hub_auth.login(
-                token=os.environ["SECRET_HUGGINGFACE_TOKEN"], add_to_git_credential=False
+
+        token = os.environ.get("SECRET_HUGGINGFACE_TOKEN", "").strip()
+        if not token:
+            raise RuntimeError("SECRET_HUGGINGFACE_TOKEN is required to load Pocket TTS")
+
+        started = time.perf_counter()
+        os.environ["HF_HOME"] = str(MODEL_CACHE.resolve())
+        MODEL_CACHE.mkdir(parents=True, exist_ok=True)
+        hub = importlib.import_module("huggingface_hub")
+        hub.login(token=token, add_to_git_credential=False)
+        pocket_tts = importlib.import_module("pocket_tts")
+        model = pocket_tts.TTSModel.load_model()
+        if not getattr(model, "has_voice_cloning", False):
+            raise RuntimeError(
+                "Pocket TTS loaded without voice-cloning weights. Accept the model terms at "
+                "https://huggingface.co/kyutai/pocket-tts and verify SECRET_HUGGINGFACE_TOKEN."
             )
-            import torch
-
-            is_apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
-            device = select_device(torch, os.environ.get("TTS_DEVICE"), is_apple_silicon)
-            if is_apple_silicon:
-                original_torch_load = torch.load
-
-                def patched_torch_load(f, map_location=None, **kwargs):
-                    if map_location is None:
-                        map_location = "cpu"
-                    return original_torch_load(
-                        f,
-                        map_location=map_location,
-                        **kwargs,
-                    )
-
-                setattr(torch, "load", patched_torch_load)
-
-            perth = importlib.import_module("perth")
-            if getattr(perth, "PerthImplicitWatermarker", None) is None:
-                setattr(perth, "PerthImplicitWatermarker", perth.DummyWatermarker)
-            chatterbox = importlib.import_module("chatterbox.tts")
-            repo_id = urlparse(MODELS["resembleai_chatterbox_tts"]["url"]).path.strip("/")
-            if chatterbox.REPO_ID != repo_id:
-                raise RuntimeError("Chatterbox package repo differs from the declared model")
-
-            if is_apple_silicon:
-                model = chatterbox.ChatterboxTTS.from_pretrained(device="cpu")
-                if device != "cpu":
-                    model.t3 = model.t3.to(device)
-                    model.s3gen = model.s3gen.to(device)
-                    model.ve = model.ve.to(device)
-                if model.conds is not None:
-                    model.conds = model.conds.to(device)
-                model.device = device
-                MODEL_STATE = model
-            else:
-                MODEL_STATE = chatterbox.ChatterboxTTS.from_pretrained(device=device)
-            logger.info("Loaded Chatterbox model on %s", device)
-        finally:
-            hub_constants.HF_HUB_CACHE = previous_cache
+        MODEL_STATE = model
+        MODEL_LOAD_SECONDS = time.perf_counter() - started
+        logger.info(
+            "Loaded Pocket TTS with reference voice cloning in %.3f seconds; cache=%s",
+            MODEL_LOAD_SECONDS,
+            MODEL_CACHE,
+        )
         return MODEL_STATE
 
 
-def load_conditionals(conditioning_base64: str, device: str) -> Any:
+def _decode_reference_audio(encoded_audio: str) -> tuple[bytes, np.ndarray, int]:
     try:
-        conditioning = base64.b64decode(conditioning_base64, validate=True)
+        wav_bytes = base64.b64decode(encoded_audio, validate=True)
     except ValueError as error:
-        raise ValueError("Voice conditioning is not valid base64") from error
-    if not conditioning:
-        raise ValueError("Voice conditioning is empty")
+        raise ValueError("Reference audio is not valid base64") from error
+    if not wav_bytes:
+        raise ValueError("Reference audio is empty")
     try:
-        chatterbox = importlib.import_module("chatterbox.tts")
-        conditionals = chatterbox.Conditionals.load(
-            io.BytesIO(conditioning),
-            map_location="cpu",
+        samples, sample_rate = soundfile.read(
+            io.BytesIO(wav_bytes), dtype="float32", always_2d=True
         )
-    except Exception as error:
-        logger.exception("Unable to load reference voice conditioning")
-        raise ValueError("Voice conditioning is invalid") from error
-    return conditionals.to(device)
+    except (RuntimeError, ValueError, soundfile.LibsndfileError) as error:
+        raise ValueError("Reference audio must be a valid WAV file") from error
+    if sample_rate <= 0 or samples.size == 0 or not np.isfinite(samples).all():
+        raise ValueError("Reference audio is invalid")
+    samples = samples.mean(axis=1, dtype=np.float32)
+    if samples.size / sample_rate > 30:
+        samples = samples[: sample_rate * 30]
+    if float(np.max(np.abs(samples))) < 0.001:
+        raise ValueError("Reference audio is silent")
+    return wav_bytes, samples, int(sample_rate)
 
 
-def synthesize(request: Input, model: Any | None = None) -> Output:
-    if request.response_format not in (None, "wav"):
-        raise ValueError("Only wav response_format is supported")
-    engine = model if model is not None else load_model()
-    voice = request.voice or "alloy"
-    conditioning_base64 = request.conditioning_base64
-    if voice.casefold() != "alloy" and not conditioning_base64:
-        raise ValueError("Voice conditioning is required for a reference voice")
-    settings = request.settings.model_dump(exclude_none=True) if request.settings else {}
+def _load_voice_state(model: Any, voice: str, reference_audio_base64: str | None) -> Any:
+    global DEFAULT_VOICE_STATE, VOICE_SETUP_SECONDS
+    started = time.perf_counter()
+    if voice.casefold() == "alloy":
+        with MODEL_LOCK:
+            if DEFAULT_VOICE_STATE is None:
+                DEFAULT_VOICE_STATE = model.get_state_for_audio_prompt("alba")
+            VOICE_SETUP_SECONDS = time.perf_counter() - started
+            logger.info("Pocket TTS default voice setup took %.3f seconds", VOICE_SETUP_SECONDS)
+            return DEFAULT_VOICE_STATE
+    if not reference_audio_base64:
+        raise ValueError("reference_audio_base64 is required for a named reference voice")
+
+    wav_bytes, samples, sample_rate = _decode_reference_audio(reference_audio_base64)
+    cache_key = hashlib.sha256(wav_bytes).hexdigest()
     with MODEL_LOCK:
-        previous_conditionals = engine.conds
-        try:
-            if conditioning_base64:
-                engine.conds = load_conditionals(
-                    conditioning_base64,
-                    str(getattr(engine, "device", "cpu")),
-                )
-            generated = engine.generate(request.input, **settings)
-        finally:
-            engine.conds = previous_conditionals
-    audio = np.asarray(generated.squeeze().detach().cpu(), dtype=np.float32).reshape(-1)
-    speed = float(request.speed) if request.speed is not None else 1.0
-    if speed != 1.0 and audio.size:
-        output_size = max(1, round(audio.size / speed))
-        audio = np.interp(
-            np.linspace(0, audio.size - 1, output_size), np.arange(audio.size), audio
-        ).astype(np.float32)
-    rate = int(getattr(engine, "sr", SAMPLE_RATE))
-    return encode_audio(audio, rate)
+        if state := REFERENCE_VOICE_STATES.get(cache_key):
+            REFERENCE_VOICE_STATES.move_to_end(cache_key)
+            VOICE_SETUP_SECONDS = time.perf_counter() - started
+            return state
+        if sample_rate != SAMPLE_RATE:
+            scipy_signal = importlib.import_module("scipy.signal")
+            divisor = int(np.gcd(sample_rate, SAMPLE_RATE))
+            samples = scipy_signal.resample_poly(
+                samples, SAMPLE_RATE // divisor, sample_rate // divisor
+            ).astype(np.float32)
+        torch = importlib.import_module("torch")
+        state = model.get_state_for_audio_prompt(torch.from_numpy(samples.copy()).unsqueeze(0))
+        REFERENCE_VOICE_STATES[cache_key] = state
+        REFERENCE_VOICE_STATES.move_to_end(cache_key)
+        while len(REFERENCE_VOICE_STATES) > REFERENCE_VOICE_CACHE_SIZE:
+            REFERENCE_VOICE_STATES.popitem(last=False)
+        VOICE_SETUP_SECONDS = time.perf_counter() - started
+        logger.info("Pocket TTS reference voice setup took %.3f seconds", VOICE_SETUP_SECONDS)
+        return state
 
 
 def stream_synthesize(request: Input, model: Any | None = None) -> Iterator[bytes]:
-    if request.response_format not in (None, "wav"):
-        raise ValueError("Only wav response_format is supported")
+    if request.response_format not in (None, "pcm"):
+        raise ValueError("Only pcm response_format is supported")
     engine = model if model is not None else load_model()
-    voice = request.voice or "alloy"
-    conditioning_base64 = request.conditioning_base64
-    if voice.casefold() != "alloy" and not conditioning_base64:
-        raise ValueError("Voice conditioning is required for a reference voice")
-
-    settings = request.settings.model_dump(exclude_none=True) if request.settings else {}
-    settings.setdefault("chunk_size", STREAM_CHUNK_SIZE)
+    voice_state = _load_voice_state(
+        engine,
+        request.voice or "alloy",
+        request.reference_audio_base64,
+    )
     speed = float(request.speed) if request.speed is not None else 1.0
-    previous_conditionals = None
+    emitted_audio = False
     try:
-        with MODEL_LOCK:
-            previous_conditionals = engine.conds
-            reference_conditionals = (
-                load_conditionals(
-                    conditioning_base64,
-                    str(getattr(engine, "device", "cpu")),
-                )
-                if conditioning_base64
-                else previous_conditionals
-            )
-            engine.conds = reference_conditionals
-            chunks = iter(engine.generate_stream(request.input, **settings))
-        emitted_audio = False
+        chunks = iter(engine.generate_audio_stream(voice_state, request.input))
         while True:
             try:
                 with MODEL_LOCK:
-                    engine.conds = reference_conditionals
-                    try:
-                        audio_chunk, _metrics = next(chunks)
-                        samples = np.asarray(
-                            audio_chunk.squeeze().detach().cpu(), dtype=np.float32
-                        ).reshape(-1)
-                        if samples.size == 0 or not np.isfinite(samples).all():
-                            raise ValueError("TTS returned invalid audio chunk")
-                        rate = int(getattr(engine, "sr", SAMPLE_RATE))
-                        if rate != SAMPLE_RATE:
-                            output_size = max(1, round(samples.size * SAMPLE_RATE / rate))
-                            samples = np.interp(
-                                np.linspace(0, samples.size - 1, output_size),
-                                np.arange(samples.size),
-                                samples,
-                            ).astype(np.float32)
-                        if speed != 1.0 and samples.size:
-                            output_size = max(1, round(samples.size / speed))
-                            samples = np.interp(
-                                np.linspace(0, samples.size - 1, output_size),
-                                np.arange(samples.size),
-                                samples,
-                            ).astype(np.float32)
-                    finally:
-                        engine.conds = previous_conditionals
+                    audio_chunk = next(chunks)
             except StopIteration:
                 break
+            samples = np.asarray(audio_chunk.detach().cpu(), dtype=np.float32).reshape(-1)
+            if samples.size == 0 or not np.isfinite(samples).all():
+                raise ValueError("Pocket TTS returned an invalid audio chunk")
+            if speed != 1.0:
+                output_size = max(1, round(samples.size / speed))
+                samples = np.interp(
+                    np.linspace(0, samples.size - 1, output_size),
+                    np.arange(samples.size),
+                    samples,
+                ).astype(np.float32)
             if float(np.max(np.abs(samples))) < 0.001:
                 continue
             emitted_audio = True
             yield (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2").tobytes()
         if not emitted_audio:
-            raise ValueError("TTS returned empty or silent audio")
+            raise ValueError("Pocket TTS returned empty or silent audio")
     finally:
-        with MODEL_LOCK:
-            engine.conds = previous_conditionals
+        close = getattr(locals().get("chunks"), "close", None)
+        if close is not None:
+            close()
 
 
 def build_app(
-    generator: Callable[[Input], Output] = synthesize,
     api_key: str | None = None,
     streaming_generator: Callable[[Input], Iterator[bytes]] = stream_synthesize,
 ) -> FastAPI:
@@ -304,8 +205,16 @@ def build_app(
     @app.exception_handler(RequestValidationError)
     async def log_validation_error(http_request: Request, error: RequestValidationError):
         trace_id = http_request.headers.get("x-voice-trace-id", "")[:100] or "unavailable"
-        issues = [{"location": ".".join(str(part) for part in item["loc"]), "type": item["type"]} for item in error.errors()]
-        logger.warning("[voice-trace] trace_id=%s event=tts.rejected reason=schema_validation status=422 issues=%s input=redacted", trace_id, issues)
+        issues = [
+            {"location": ".".join(str(part) for part in item["loc"]), "type": item["type"]}
+            for item in error.errors()
+        ]
+        logger.warning(
+            "[voice-trace] trace_id=%s event=tts.rejected reason=schema_validation "
+            "status=422 issues=%s input=redacted",
+            trace_id,
+            issues,
+        )
         return await request_validation_exception_handler(http_request, error)
 
     @app.get("/health")
@@ -313,68 +222,15 @@ def build_app(
         return {"status": "ok"}
 
     @app.post("/v1/audio/speech")
-    def audio_speech(request: Input, http_request: Request) -> Output:
-        trace_id = http_request.headers.get("x-voice-trace-id", "")[:100] or "unavailable"
-        started = time.monotonic()
-        logger.info("[voice-trace] trace_id=%s event=tts.request method=POST path=/v1/audio/speech header_names=authorization,content-type,x-voice-trace-id authorization=%s body_fields=model,input,voice,response_format,conditioning_base64,settings input_chars=%d voice=%s conditioning_present=%s conditioning_bytes=%d settings_keys=%s input=redacted conditioning=redacted", trace_id, "present-redacted" if http_request.headers.get("authorization") else "absent", len(request.input), request.voice or "alloy", bool(request.conditioning_base64), len(request.conditioning_base64 or "") * 3 // 4, sorted(request.settings.model_dump(exclude_none=True)) if request.settings else [])
-        try:
-            require_bearer_token(http_request, expected_api_key)
-        except HTTPException as error:
-            logger.warning("[voice-trace] trace_id=%s event=tts.rejected reason=authentication status=%d", trace_id, error.status_code)
-            raise
-        if request.response_format not in (None, "wav"):
-            logger.warning("[voice-trace] trace_id=%s event=tts.rejected reason=unsupported_response_format status=422", trace_id)
-            raise HTTPException(status_code=422, detail="Only wav response_format is supported")
-        voice = request.voice or "alloy"
-        if voice.casefold() != "alloy" and not request.conditioning_base64:
-            logger.warning("[voice-trace] trace_id=%s event=tts.rejected reason=missing_reference_conditioning status=422 voice=%s", trace_id, voice)
-            raise HTTPException(
-                status_code=422,
-                detail="Voice conditioning is required for a reference voice",
-            )
-        try:
-            result = generator(request)
-            if result.format != "wav":
-                raise ValueError("TTS returned an unsupported audio format")
-            audio = base64.b64decode(result.audio_base64, validate=True)
-            try:
-                wav = wave.open(io.BytesIO(audio), "rb")
-            except (wave.Error, EOFError) as error:
-                raise ValueError("TTS returned invalid WAV audio") from error
-            with wav:
-                frames = wav.readframes(wav.getnframes())
-                if (
-                    wav.getframerate() != SAMPLE_RATE
-                    or wav.getnchannels() != 1
-                    or wav.getsampwidth() != 2
-                    or result.sample_rate != SAMPLE_RATE
-                ):
-                    raise ValueError("TTS returned invalid WAV metadata")
-                if not frames or not any(frames):
-                    raise ValueError("TTS returned empty or silent audio")
-                pcm = np.frombuffer(frames, dtype="<i2")
-                audio_rms = float(np.sqrt(np.mean(np.square(pcm.astype(np.float64) / 32768.0)))) if pcm.size else 0.0
-                duration = wav.getnframes() / wav.getframerate()
-        except ValueError as error:
-            message = str(error)
-            reason = "silent_or_empty_audio" if "silent" in message or "empty" in message else "invalid_audio_metadata"
-            logger.warning("[voice-trace] trace_id=%s event=tts.failed reason=%s status=502", trace_id, reason)
-            raise HTTPException(status_code=502, detail=str(error)) from error
-        except Exception as error:
-            logger.exception("[voice-trace] trace_id=%s event=tts.failed reason=inference_failure", trace_id)
-            raise HTTPException(status_code=500, detail="Audio Speech generation failed") from error
-        logger.info("[voice-trace] trace_id=%s event=tts.response status=200 format=wav sample_rate=%d channels=1 duration_seconds=%.3f rms=%.6f audio_bytes=%d audio=redacted elapsed_ms=%d", trace_id, result.sample_rate, duration, audio_rms, len(audio), round((time.monotonic() - started) * 1000))
-        return result
-
-    @app.post("/v1/audio/speech/stream")
-    async def audio_speech_stream(request: Input, http_request: Request) -> StreamingResponse:
+    async def audio_speech(request: Input, http_request: Request) -> StreamingResponse:
+        global MODEL_LOAD_SECONDS, VOICE_SETUP_SECONDS
         require_bearer_token(http_request, expected_api_key)
-        if request.response_format not in (None, "wav"):
-            raise HTTPException(status_code=422, detail="Only wav response_format is supported")
-        if (request.voice or "alloy").casefold() != "alloy" and not request.conditioning_base64:
+        if request.response_format not in (None, "pcm"):
+            raise HTTPException(status_code=422, detail="Only pcm response_format is supported")
+        if (request.voice or "alloy").casefold() != "alloy" and not request.reference_audio_base64:
             raise HTTPException(
                 status_code=422,
-                detail="Voice conditioning is required for a reference voice",
+                detail="reference_audio_base64 is required for a named reference voice",
             )
         audio_chunks = _stream_in_single_thread(streaming_generator(request))
         try:
@@ -384,7 +240,7 @@ def build_app(
         except ValueError as error:
             raise HTTPException(status_code=502, detail=str(error)) from error
         except Exception as error:
-            logger.exception("Audio Speech failed before first audio chunk")
+            logger.exception("Pocket TTS failed before first audio chunk")
             raise HTTPException(status_code=500, detail="Audio Speech generation failed") from error
 
         async def response_chunks():
@@ -393,13 +249,17 @@ def build_app(
                 async for chunk in audio_chunks:
                     yield chunk
             except Exception:
-                logger.exception("Audio Speech stream failed after response started")
+                logger.exception("Pocket TTS stream failed after response started")
                 raise
 
         return StreamingResponse(
             response_chunks(),
-            media_type="application/octet-stream",
-            headers={"X-Sample-Rate": str(SAMPLE_RATE)},
+            media_type="audio/pcm",
+            headers={
+                "X-Sample-Rate": str(SAMPLE_RATE),
+                "X-TTS-Model-Load-Ms": str(round(MODEL_LOAD_SECONDS * 1000)),
+                "X-TTS-Voice-Setup-Ms": str(round(VOICE_SETUP_SECONDS * 1000)),
+            },
         )
 
     return app

@@ -25,7 +25,7 @@ export interface GroqConfig {
   groqMaxTokens?: number
 }
 
-async function completeWithGroq(input: ChatCompletionInput, config: GroqConfig, fetchImpl: typeof fetch): Promise<unknown> {
+async function completeWithGroq(input: ChatCompletionInput, config: GroqConfig, fetchImpl: typeof fetch): Promise<unknown | Response> {
   if (!config.groqUrl || !config.groqToken || !config.groqModel) {throw new Error('Groq is not configured')}
   if (input.model !== config.groqModel) {throw new Error(`Unsupported model: ${input.model}`)}
 
@@ -40,6 +40,7 @@ async function completeWithGroq(input: ChatCompletionInput, config: GroqConfig, 
     body: JSON.stringify({
       model: input.model,
       messages: input.messages,
+      ...(input.stream ? { stream: true } : {}),
       temperature: 0.7,
       max_completion_tokens: config.groqMaxTokens ?? 256,
       reasoning_effort: 'low',
@@ -47,6 +48,15 @@ async function completeWithGroq(input: ChatCompletionInput, config: GroqConfig, 
     }),
   })
   if (!response.ok) {throw new Error(`Groq returned ${response.status}`)}
+  if (input.stream) {
+    return new Response(response.body, {
+      status: response.status,
+      headers: {
+        'Content-Type': response.headers.get('Content-Type') ?? 'text/event-stream',
+        'Cache-Control': 'no-cache',
+      },
+    })
+  }
   return response.json()
 }
 
@@ -62,7 +72,15 @@ export function chatCompletionRoutes<Config extends GroqConfig>(
 
       const input = inputSchema.safeParse(body)
       if (!input.success) {return Response.json({ error: 'Invalid input' }, { status: 400 })}
-      if (input.data.stream) {return Response.json({ error: 'Streaming is not supported' }, { status: 400 })}
+      if (input.data.stream) {
+        const option = firstOption(optionsForModel(options, input.data.model))
+        if (option !== 'groq') {return Response.json({ error: `Unsupported chat provider: ${option}` }, { status: 400 })}
+        const output = await completeWithGroq(input.data, config, fetchImpl)
+        if (output instanceof Response) {
+          return output
+        }
+        return Response.json({ error: 'Streaming response was not produced' }, { status: 502 })
+      }
 
       const output = await completeChat(input.data, options, (option, value) => {
         const executors: Record<string, (chatInput: ChatCompletionInput) => Promise<unknown>> = {

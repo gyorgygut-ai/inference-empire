@@ -28,8 +28,7 @@
         { "env": "SECRET_BEAM_TOKEN" },
         { "env": "SECRET_VOICE_WORKER_AUTH_TOKEN" },
         { "env": "SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY" },
-        { "env": "SECRET_GROQ_API_KEY" },
-        { "env": "LLM_CHAT_COMPLETIONS_API_URL" },
+        { "env": "SECRET_ROUTER_FLUX2_AUTH_TOKEN" },
         { "env": "LLM_CHAT_COMPLETIONS_MODEL" },
         { "env": "LLM_CHAT_COMPLETIONS_MAX_TOKENS" },
         { "env": "SECRET_TTS_AUDIO_SPEECH_API_KEY" }
@@ -44,8 +43,8 @@
           "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "STT_AUDIO_TRANSCRIPTIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-stt)",
-          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
-          "LLM_CHAT_COMPLETIONS_API_URL": "${LLM_CHAT_COMPLETIONS_API_URL}",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
+          "LLM_CHAT_COMPLETIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-cf-worker-url.ts router_openai_gpt_oss_20b)",
           "LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
           "LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
@@ -57,7 +56,8 @@
       "dependsOn": [
         "prebuild",
         "worker-stt:deploy-beam",
-        "worker-tts:deploy-beam"
+        "worker-tts:deploy-beam",
+        "router:deploy-openai-gpt-oss-20b"
       ]
     },
     "deploy": {
@@ -75,44 +75,14 @@
         "args": "tests/unit"
       }
     },
-    "preprocess-references": {
-      "executor": "dotenvx:run-commands",
-      "cache": false,
-      "inputs": [
-        "{projectRoot}/tools/preprocess_reference_voices.py",
-        "{projectRoot}/references/**/*",
-        "{projectRoot}/voice-tools/pyproject.toml",
-        "{projectRoot}/voice-tools/uv.lock"
-      ],
-      "options": {
-        "cwd": "{projectRoot}",
-        "env": { "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}" },
-        "command": "uv run --locked --project voice-tools python",
-        "args": "tools/preprocess_reference_voices.py"
-      }
-    },
-    "score-reference-voice": {
-      "executor": "dotenvx:run-commands",
-      "cache": false,
-      "inputs": [
-        "{projectRoot}/tools/score_reference_voice.py",
-        "{projectRoot}/voice-tools/pyproject.toml",
-        "{projectRoot}/voice-tools/uv.lock"
-      ],
-      "options": {
-        "cwd": "{projectRoot}",
-        "env": { "SECRET_HUGGINGFACE_TOKEN": "${SECRET_HUGGINGFACE_TOKEN}" },
-        "command": "uv run --locked --project voice-tools python tools/score_reference_voice.py",
-        "args": ""
-      }
-    },
     "test-integration": {
       "executor": "dotenvx:run-commands",
       "cache": false,
       "dependsOn": [
         "prebuild",
         { "projects": ["worker-stt"], "target": "stub-beam", "waitFor": "ready" },
-        { "projects": ["worker-tts"], "target": "stub-beam", "waitFor": "ready" }
+        { "projects": ["worker-tts"], "target": "stub-beam", "waitFor": "ready" },
+        { "projects": ["router"], "target": "dev-openai-gpt-oss-20b", "waitFor": "ready" }
       ],
       "options": {
         "cwd": "{workspaceRoot}",
@@ -121,8 +91,8 @@
           "REAL_STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "STUB_STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
           "STUB_STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
-          "REAL_LLM_CHAT_COMPLETIONS_API_URL": "${LLM_CHAT_COMPLETIONS_API_URL}",
-          "REAL_LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
+          "REAL_LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT}",
+          "REAL_LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
           "REAL_LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
           "REAL_LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "REAL_TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_STUB_PORT}",
@@ -140,7 +110,8 @@
       "cache": false,
       "dependsOn": [
         { "projects": ["worker-stt"], "target": "dev-local", "waitFor": "ready" },
-        { "projects": ["worker-tts"], "target": "dev-local", "waitFor": "ready" }
+        { "projects": ["worker-tts"], "target": "dev-local", "waitFor": "ready" },
+        { "projects": ["router"], "target": "dev-openai-gpt-oss-20b", "waitFor": "ready" }
       ],
       "readyWhen": {
         "url": "http://127.0.0.1:{env.DEV_VOICE_WORKER_PORT}/health"
@@ -152,8 +123,8 @@
           "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
-          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
-          "LLM_CHAT_COMPLETIONS_API_URL": "${LLM_CHAT_COMPLETIONS_API_URL}",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
+          "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT}",
           "LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
           "LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
@@ -171,7 +142,8 @@
       "dependsOn": [
         "predev",
         "worker-stt:deploy-beam",
-        { "projects": ["worker-tts"], "target": "dev-local", "waitFor": "ready" }
+        { "projects": ["worker-tts"], "target": "dev-local", "waitFor": "ready" },
+        { "projects": ["router"], "target": "dev-openai-gpt-oss-20b", "waitFor": "ready" }
       ],
       "readyWhen": {
         "url": "http://127.0.0.1:{env.DEV_VOICE_WORKER_PORT}/health"
@@ -183,8 +155,8 @@
           "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "STT_AUDIO_TRANSCRIPTIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-stt)",
-          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
-          "LLM_CHAT_COMPLETIONS_API_URL": "${LLM_CHAT_COMPLETIONS_API_URL}",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
+          "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT}",
           "LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
           "LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
@@ -202,7 +174,8 @@
       "dependsOn": [
         "predev",
         { "projects": ["worker-stt"], "target": "stub-beam", "waitFor": "ready" },
-        { "projects": ["worker-tts"], "target": "stub-beam", "waitFor": "ready" }
+        { "projects": ["worker-tts"], "target": "stub-beam", "waitFor": "ready" },
+        { "projects": ["router"], "target": "dev-openai-gpt-oss-20b", "waitFor": "ready" }
       ],
       "readyWhen": {
         "url": "http://127.0.0.1:{env.DEV_VOICE_WORKER_PORT}/health"
@@ -214,8 +187,8 @@
           "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
           "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
           "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
-          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_GROQ_API_KEY}",
-          "LLM_CHAT_COMPLETIONS_API_URL": "${LLM_CHAT_COMPLETIONS_API_URL}",
+          "LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
+          "LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT}",
           "LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
           "LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
           "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
@@ -237,7 +210,9 @@
         "cwd": "{workspaceRoot}",
         "env": {
           "VOICE_REALTIME_SESSION_API_URL": "http://127.0.0.1:${DEV_VOICE_WORKER_PORT}",
-          "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}"
+          "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
+          "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
+          "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}"
         },
         "command": "uv run --locked --project apps/workers/voice pytest",
         "args": "apps/workers/voice/tests/e2e/test_realtime_voice.py"
@@ -251,7 +226,9 @@
         "cwd": "{workspaceRoot}",
         "env": {
           "VOICE_REALTIME_SESSION_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-voice)",
-          "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}"
+          "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
+          "STT_AUDIO_TRANSCRIPTIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-stt)",
+          "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}"
         },
         "command": "uv run --locked --project apps/workers/voice pytest",
         "args": "apps/workers/voice/tests/e2e/test_realtime_voice.py"

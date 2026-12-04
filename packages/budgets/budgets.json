@@ -4,7 +4,7 @@
     "worker-stt": {
       "time_to_first_output": {
         "path": "/v1/audio/transcriptions",
-        "model": "faster_whisper_large_v3",
+        "model": "parakeet_tdt_0_6b_v3",
         "fixture": "../../voice/tests/fixtures/message.wav",
         "percentile": 50,
         "minimum": 350,
@@ -13,8 +13,8 @@
     },
     "worker-tts": {
       "time_to_first_output": {
-        "path": "/v1/audio/speech/stream",
-        "model": "resembleai_chatterbox_tts",
+        "path": "/v1/audio/speech",
+        "model": "pocket-tts",
         "percentile": 50,
         "minimum": 100,
         "awesome": 100

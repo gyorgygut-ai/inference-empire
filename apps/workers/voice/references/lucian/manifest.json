@@ -1,9 +1,4 @@
 {
-  "model": "chatterbox-turbo",
-  "score": 0.7675727605819702,
-  "settings": {
-    "temperature": 0.7
-  },
   "score_history": [
     {
       "benchmark_version": 4,

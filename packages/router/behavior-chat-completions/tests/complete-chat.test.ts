@@ -61,4 +61,56 @@ describe('completeChat', () => {
       include_reasoning: false,
     })
   })
+
+  it('passes Groq SSE streaming through without buffering', async () => {
+    let sentRequest: Request | undefined
+    let upstreamController: ReadableStreamDefaultController<Uint8Array> | undefined
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        upstreamController = controller
+        controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n'))
+      },
+    })
+    const fetchImpl: typeof fetch = async (input, init) => {
+      sentRequest = new Request(input, init)
+      return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
+    }
+    const routes = chatCompletionRoutes(parseRoutingOptions({ 'openai/gpt-oss-20b': ['groq'] }), fetchImpl)
+    const response = await routes['POST /v1/chat/completions'](
+      new Request('http://router/v1/chat/completions', {
+        method: 'POST',
+        body: JSON.stringify({
+          model: 'openai/gpt-oss-20b',
+          messages: [{ role: 'user', content: 'Hi' }],
+          stream: true,
+          temperature: 0.7,
+          max_completion_tokens: 96,
+          reasoning_effort: 'low',
+          include_reasoning: false,
+        }),
+      }),
+      {
+        groqUrl: 'https://api.groq.com/openai',
+        groqModel: 'openai/gpt-oss-20b',
+        groqToken: 'groq-secret',
+      },
+    )
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('text/event-stream')
+    expect(sentRequest?.headers.get('Authorization')).toBe('Bearer groq-secret')
+    expect(await sentRequest?.json()).toMatchObject({
+      model: 'openai/gpt-oss-20b',
+      stream: true,
+      temperature: 0.7,
+      reasoning_effort: 'low',
+      include_reasoning: false,
+    })
+    const reader = response.body?.getReader()
+    expect(reader).toBeDefined()
+    const firstChunk = await reader?.read()
+    expect(new TextDecoder().decode(firstChunk?.value)).toContain('"content":"Hello"')
+    upstreamController?.close()
+    await reader?.cancel()
+  })
 })

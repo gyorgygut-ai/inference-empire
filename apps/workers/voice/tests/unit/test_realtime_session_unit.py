@@ -46,9 +46,7 @@ class StubInferenceClient:
         self.fail_stage: str | None = None
         self.transcriptions = 0
         self.messages: list[list[dict[str, str]]] = []
-        self.speech_requests: list[
-            tuple[str, str, bytes | None, dict[str, float] | None]
-        ] = []
+        self.speech_requests: list[tuple[str, str, bytes | None]] = []
         self.stream_started = threading.Event()
         self.stream_finished = threading.Event()
         self.release_stream = threading.Event()
@@ -84,10 +82,9 @@ class StubInferenceClient:
         self,
         text: str,
         voice: str,
-        conditioning: bytes | None = None,
-        settings: dict[str, float] | None = None,
+        reference_audio: bytes | None = None,
     ) -> tuple[bytes, int]:
-        self.speech_requests.append((text, voice, conditioning, settings))
+        self.speech_requests.append((text, voice, reference_audio))
         if self.fail_stage == "tts":
             raise RuntimeError("stub speech failure")
         return make_wav(), SAMPLE_RATE
@@ -96,10 +93,9 @@ class StubInferenceClient:
         self,
         text: str,
         voice: str,
-        conditioning: bytes | None = None,
-        settings: dict[str, float] | None = None,
+        reference_audio: bytes | None = None,
     ):
-        self.speech_requests.append((text, voice, conditioning, settings))
+        self.speech_requests.append((text, voice, reference_audio))
         if self.fail_stage == "tts":
             raise RuntimeError("stub speech failure")
         self.stream_started.set()
@@ -281,11 +277,11 @@ def test_reference_voice_is_resolved_from_persona_assets(worker, monkeypatch, tm
 
     persona_dir = tmp_path / "orracle"
     persona_dir.mkdir()
-    conditioning = b"fixture conditioning"
-    (persona_dir / "conditioning.pt").write_bytes(conditioning)
+    reference_audio = make_wav()
+    (persona_dir / "reference.wav").write_bytes(reference_audio)
     (persona_dir / "voice-prompt.md").write_text("Use the GUT persona.", encoding="utf-8")
     (persona_dir / "manifest.json").write_text(
-        json.dumps({"settings": {"exaggeration": 0.3}, "score": 0.7}),
+        json.dumps({"score": 0.7}),
         encoding="utf-8",
     )
     monkeypatch.setattr(worker_voice, "REFERENCE_VOICES_DIR", tmp_path)
@@ -293,8 +289,7 @@ def test_reference_voice_is_resolved_from_persona_assets(worker, monkeypatch, tm
     assert worker_voice.resolve_voice("GUT") == worker_voice.ResolvedVoice(
         "GUT",
         f"Use the GUT persona.\n\n{worker_voice.VOICE_RESPONSE_INSTRUCTIONS}",
-        conditioning,
-        {"exaggeration": 0.3},
+        reference_audio,
     )
 
 
@@ -329,7 +324,7 @@ def test_contract_voices_match_reference_assets():
         persona_dir = worker_voice.REFERENCE_VOICES_DIR / voice["id"]
         assert all(
             (persona_dir / filename).is_file()
-            for filename in ("conditioning.pt", "manifest.json", "voice-prompt.md")
+            for filename in ("reference.wav", "manifest.json", "voice-prompt.md")
         )
         resolved = worker_voice.resolve_voice(voice["id"])
         assert worker_voice.VOICE_RESPONSE_INSTRUCTIONS in resolved.system_message
@@ -340,11 +335,11 @@ def test_run_turn_forwards_selected_reference_to_tts(worker, monkeypatch, tmp_pa
 
     persona_dir = tmp_path / "orracle"
     persona_dir.mkdir()
-    conditioning = b"fixture conditioning"
-    (persona_dir / "conditioning.pt").write_bytes(conditioning)
+    reference_audio = make_wav()
+    (persona_dir / "reference.wav").write_bytes(reference_audio)
     (persona_dir / "voice-prompt.md").write_text("GUT persona", encoding="utf-8")
     (persona_dir / "manifest.json").write_text(
-        json.dumps({"settings": {"temperature": 0.7}, "score": None}),
+        json.dumps({"score": None}),
         encoding="utf-8",
     )
     monkeypatch.setattr(worker_voice, "REFERENCE_VOICES_DIR", tmp_path)
@@ -361,16 +356,14 @@ def test_run_turn_forwards_selected_reference_to_tts(worker, monkeypatch, tmp_pa
         inference.stream_speak(
             reply,
             voice_config.name,
-            voice_config.conditioning,
-            voice_config.settings,
+            voice_config.reference_audio,
         )
     )
 
     assert transcript == "fixture transcript"
     assert inference.speech_requests[-1][1:] == (
         "GUT",
-        conditioning,
-        {"temperature": 0.7},
+        reference_audio,
     )
 
 
@@ -444,7 +437,7 @@ def test_build_app_handler_audio_history_failure_and_cleanup(worker):
         "role": "user",
         "content": "fixture transcript",
     }
-    assert inference.speech_requests[-1][1:] == ("alloy", None, {})
+    assert inference.speech_requests[-1][1:] == ("alloy", None)
 
     process_turn(app, "session-b", samples, channel)
     second_session_history = inference.messages[-1]
@@ -504,8 +497,8 @@ def test_handler_starts_tts_before_llm_stream_finishes(worker, monkeypatch):
         release_llm.wait(timeout=2)
         yield " Second sentence."
 
-    def stream_speak(text, voice, conditioning=None, settings=None):
-        del conditioning, settings
+    def stream_speak(text, voice, reference_audio=None):
+        del reference_audio
         tts_started.set()
         yield np.array([5000, -5000], dtype=np.int16)
 
@@ -716,7 +709,7 @@ def test_inference_client_sends_history_to_llm():
         )
 
     endpoint = InferenceEndpoint(
-        "https://api.groq.com/openai", "test-key", "openai/gpt-oss-20b", 256
+        "http://127.0.0.1:3100", "router-key", "openai/gpt-oss-20b", 256
     )
     client = InferenceClient(
         endpoint, endpoint, endpoint, transport=httpx.MockTransport(respond)
@@ -737,14 +730,15 @@ def test_inference_client_sends_history_to_llm():
         "reasoning_effort": "low",
         "include_reasoning": False,
     }
-    assert str(requests[0].url) == "https://api.groq.com/openai/v1/chat/completions"
+    assert str(requests[0].url) == "http://127.0.0.1:3100/v1/chat/completions"
+    assert requests[0].headers["authorization"] == "Bearer router-key"
 
 
-def test_inference_client_reads_groq_settings_from_environment(monkeypatch):
+def test_inference_client_reads_router_settings_from_environment(monkeypatch):
     monkeypatch.setenv("STT_AUDIO_TRANSCRIPTIONS_API_URL", "https://stt.example")
     monkeypatch.setenv("STT_AUDIO_TRANSCRIPTIONS_API_KEY", "stt-key")
-    monkeypatch.setenv("LLM_CHAT_COMPLETIONS_API_URL", "https://api.groq.com/openai")
-    monkeypatch.setenv("LLM_CHAT_COMPLETIONS_API_KEY", "groq-key")
+    monkeypatch.setenv("LLM_CHAT_COMPLETIONS_API_URL", "http://127.0.0.1:3100")
+    monkeypatch.setenv("LLM_CHAT_COMPLETIONS_API_KEY", "router-key")
     monkeypatch.setenv("LLM_CHAT_COMPLETIONS_MODEL", "openai/gpt-oss-20b")
     monkeypatch.setenv("LLM_CHAT_COMPLETIONS_MAX_TOKENS", "256")
     monkeypatch.setenv("TTS_AUDIO_SPEECH_API_URL", "https://tts.example")
@@ -753,7 +747,7 @@ def test_inference_client_reads_groq_settings_from_environment(monkeypatch):
     client = InferenceClient.from_env()
 
     assert client.llm == InferenceEndpoint(
-        "https://api.groq.com/openai", "groq-key", "openai/gpt-oss-20b", 256
+        "http://127.0.0.1:3100", "router-key", "openai/gpt-oss-20b", 256
     )
 
 
@@ -773,7 +767,7 @@ def test_inference_client_streams_llm_content_events():
         )
 
     endpoint = InferenceEndpoint(
-        "https://api.groq.com/openai", "test-key", "openai/gpt-oss-20b", 256
+        "http://127.0.0.1:3100", "router-key", "openai/gpt-oss-20b", 256
     )
     client = InferenceClient(
         endpoint, endpoint, endpoint, transport=httpx.MockTransport(respond)
@@ -783,8 +777,8 @@ def test_inference_client_streams_llm_content_events():
         "first ",
         "sentence.",
     ]
-    assert requests[0].url.path == "/openai/v1/chat/completions"
-    assert requests[0].headers["authorization"] == "Bearer test-key"
+    assert requests[0].url.path == "/v1/chat/completions"
+    assert requests[0].headers["authorization"] == "Bearer router-key"
     payload = json.loads(requests[0].content)
     assert payload["stream"] is True
     assert payload["model"] == "openai/gpt-oss-20b"
@@ -799,13 +793,8 @@ def test_inference_client_streams_with_tts_read_timeout():
         assert request.extensions["timeout"]["read"] == 120.0
         return httpx.Response(
             200,
-            json={
-                "format": "wav",
-                "sample_rate": SAMPLE_RATE,
-                "audio_base64": base64.b64encode(
-                    make_wav(np.array([0.1, -0.1], dtype=np.float32))
-                ).decode("ascii"),
-            },
+            headers={"x-sample-rate": str(SAMPLE_RATE)},
+            content=np.array([8192, -8192], dtype="<i2").tobytes(),
         )
 
     endpoint = InferenceEndpoint("https://worker.example", "test-key")
@@ -818,22 +807,26 @@ def test_inference_client_streams_with_tts_read_timeout():
     assert len(chunks) == 1
 
 
-def test_inference_client_decodes_full_clip_pcm():
+def test_inference_client_yields_pcm_chunks_before_tts_stream_finishes():
     requests: list[httpx.Request] = []
+
+    class ChunkedPcmStream(httpx.SyncByteStream):
+        finished = False
+
+        def __iter__(self):
+            yield np.array([8192], dtype="<i2").tobytes() + b"\x00"
+            self.finished = True
+            yield np.array([-8192, 16384], dtype="<i2").tobytes()[1:]
 
     def respond(request: httpx.Request) -> httpx.Response:
         requests.append(request)
         return httpx.Response(
             200,
-            json={
-                "format": "wav",
-                "sample_rate": SAMPLE_RATE,
-                "audio_base64": base64.b64encode(
-                    make_wav(np.array([0.25, -0.25, 0.5], dtype=np.float32))
-                ).decode("ascii"),
-            },
+            headers={"x-sample-rate": str(SAMPLE_RATE)},
+            stream=stream,
         )
 
+    stream = ChunkedPcmStream()
     endpoint = InferenceEndpoint("https://worker.example", "test-key")
     client = InferenceClient(
         endpoint,
@@ -842,31 +835,33 @@ def test_inference_client_decodes_full_clip_pcm():
         transport=httpx.MockTransport(respond),
     )
 
-    chunks = list(client.stream_speak("reply", "alloy"))
+    chunks = client.stream_speak("reply", "alloy")
 
-    assert len(chunks) == 1
+    np.testing.assert_array_equal(next(chunks), np.array([8192], dtype=np.int16))
+    assert not stream.finished
     np.testing.assert_array_equal(
-        chunks[0], np.array([8192, -8192, 16384], dtype=np.int16)
+        next(chunks), np.array([-8192, 16384], dtype=np.int16)
     )
+    assert stream.finished
+    with pytest.raises(StopIteration):
+        next(chunks)
     assert requests[0].url.path == "/v1/audio/speech"
     assert requests[0].headers["authorization"] == "Bearer test-key"
-    assert json.loads(requests[0].content)["input"] == "reply"
+    assert requests[0].headers["x-voice-trace-id"] == "-"
+    request_payload = json.loads(requests[0].content)
+    assert request_payload["input"] == "reply"
+    assert request_payload["response_format"] == "pcm"
 
 
-def test_inference_client_sends_persona_conditioning_and_settings():
+def test_inference_client_sends_persona_reference_wav():
     requests: list[httpx.Request] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
         requests.append(request)
         return httpx.Response(
             200,
-            json={
-                "format": "wav",
-                "sample_rate": SAMPLE_RATE,
-                "audio_base64": base64.b64encode(
-                    make_wav(np.array([0.25, -0.25], dtype=np.float32))
-                ).decode("ascii"),
-            },
+            headers={"x-sample-rate": str(SAMPLE_RATE)},
+            content=np.array([8192, -8192], dtype="<i2").tobytes(),
         )
 
     endpoint = InferenceEndpoint("https://worker.example", "test-key")
@@ -876,13 +871,14 @@ def test_inference_client_sends_persona_conditioning_and_settings():
         endpoint,
         transport=httpx.MockTransport(respond),
     )
-    conditioning = b"conditioning bytes"
-    settings = {"exaggeration": 0.3, "temperature": 0.7}
+    reference_audio = make_wav()
 
-    list(client.stream_speak("reply", "GUT", conditioning, settings))
+    list(client.stream_speak("reply", "GUT", reference_audio))
 
     payload = json.loads(requests[0].content)
-    assert payload["conditioning_base64"] == base64.b64encode(conditioning).decode(
+    assert payload["reference_audio_base64"] == base64.b64encode(reference_audio).decode(
         "ascii"
     )
-    assert payload["settings"] == settings
+    assert "conditioning_base64" not in payload
+    assert "settings" not in payload
+    assert requests[0].url.path == "/v1/audio/speech"

@@ -8,25 +8,26 @@ image = (
     .add_python_packages(
         [
             "fastapi==0.141.1",
-            "faster-whisper==1.2.1",
-            "huggingface-hub[hf-transfer]==1.29.0",
-            "hf_xet==1.6.0",
-            "nvidia-cublas-cu12==12.8.4.1",
-            "nvidia-cudnn-cu12==9.10.2.21",
+            "nemo_toolkit[asr]==2.6.1",
+            "huggingface-hub==1.33.0",
             "python-multipart==0.0.32",
         ]
     )
     .with_envs(
         {
             "HF_HOME": "./hf-cache",
-            "HF_HUB_ENABLE_HF_TRANSFER": "1",
-            "LD_LIBRARY_PATH": "/usr/local/lib/python3.11/dist-packages/nvidia/cublas/lib:/usr/local/lib/python3.11/dist-packages/nvidia/cudnn/lib",
+            "NEMO_CACHE_DIR": "./hf-cache/nemo",
             "SECRET_HUGGINGFACE_TOKEN": os.environ["SECRET_HUGGINGFACE_TOKEN"],
             "STT_AUDIO_TRANSCRIPTIONS_API_KEY": os.environ["STT_AUDIO_TRANSCRIPTIONS_API_KEY"],
         }
     )
 )
-model_volumes = [Volume(name="worker-stt-hf-cache", mount_path="./hf-cache")]
+model_volumes = [
+    Volume(
+        name="model-cache-parakeet_tdt_0_6b_v3",
+        mount_path="./hf-cache/parakeet_tdt_0_6b_v3",
+    )
+]
 
 
 @asgi(

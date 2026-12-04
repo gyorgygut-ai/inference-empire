@@ -12,7 +12,7 @@ import secrets
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -65,8 +65,7 @@ logger.setLevel(logging.INFO)
 class ResolvedVoice:
     name: str
     system_message: str
-    conditioning: bytes | None = None
-    settings: dict[str, float] = field(default_factory=dict)
+    reference_audio: bytes | None = None
 
 
 class InferencePipeline(Protocol):
@@ -80,8 +79,7 @@ class InferencePipeline(Protocol):
         self,
         text: str,
         voice: str,
-        conditioning: bytes | None = None,
-        settings: dict[str, float] | None = None,
+        reference_audio: bytes | None = None,
     ) -> Iterator[np.ndarray]: ...
 
 
@@ -192,28 +190,26 @@ def resolve_voice(voice: str | None) -> ResolvedVoice:
 
     manifest_path = persona_dir / "manifest.json"
     prompt_path = persona_dir / "voice-prompt.md"
-    conditioning_path = persona_dir / "conditioning.pt"
+    reference_audio_path = persona_dir / "reference.wav"
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         prompt = prompt_path.read_text(encoding="utf-8").strip()
-        conditioning = conditioning_path.read_bytes()
+        reference_audio = reference_audio_path.read_bytes()
     except (OSError, ValueError):
         logger.exception("Unable to load persona assets for %s", persona_dir.name)
         return ResolvedVoice(DEFAULT_VOICE, SYSTEM_MESSAGE)
 
     if (
         not isinstance(manifest, dict)
-        or not isinstance(manifest.get("settings"), dict)
         or not prompt
-        or not conditioning
+        or not reference_audio
     ):
         logger.error("Persona assets are incomplete for %s", persona_dir.name)
         return ResolvedVoice(DEFAULT_VOICE, SYSTEM_MESSAGE)
     return ResolvedVoice(
         requested,
         f"{prompt}\n\n{VOICE_RESPONSE_INSTRUCTIONS}",
-        conditioning,
-        manifest["settings"],
+        reference_audio,
     )
 
 
@@ -280,6 +276,7 @@ def build_app(
     client_secret_auth_token: str | None = None,
     turn_credentials_provider: Callable[[], Any] | None = None,
 ) -> FastAPI:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     from fastrtc import (
         AlgoOptions,
         ReplyOnPause,
@@ -333,6 +330,7 @@ def build_app(
                 yield SAMPLE_RATE, heartbeat
 
     async def on_turn(audio: tuple[int, np.ndarray]):
+        turn_started = time.monotonic()
         session_id = get_current_context().webrtc_id
         trace_id = session_trace_ids.get(session_id, session_id)
         sample_rate, samples = audio
@@ -386,10 +384,10 @@ def build_app(
                     yield frame
                 transcript = await turn_task
                 logger.info(
-                    "[voice-trace] trace_id=%s event=turn.stage.completed stage=stt session=%s transcript_chars=%d transcript=redacted",
+                    "[voice-trace] trace_id=%s event=turn.stage.completed stage=stt session=%s transcript=%s",
                     trace_id,
                     session_id,
-                    len(transcript),
+                    json.dumps(transcript, ensure_ascii=False),
                 )
                 audio_queue: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=1)
                 stop_stream = threading.Event()
@@ -440,7 +438,7 @@ def build_app(
                             TRACE_ID.reset(worker_trace_token)
 
                     llm_thread = threading.Thread(target=produce_text, daemon=True)
-                    logger.info("[voice-trace] trace_id=%s event=turn.stage.started stage=llm session=%s history_messages=%d input_chars=%d content=redacted", trace_id, session_id, len(histories.get(session_id, system_message)), len(transcript))
+                    logger.info("[voice-trace] trace_id=%s event=turn.stage.started stage=llm session=%s history_messages=%d input=%s", trace_id, session_id, len(histories.get(session_id, system_message)), json.dumps(transcript, ensure_ascii=False))
                     llm_thread.start()
                     pending = ""
                     try:
@@ -458,8 +456,7 @@ def build_app(
                                         for chunk in client.stream_speak(
                                             segment,
                                             voice_name,
-                                            voice_config.conditioning,
-                                            voice_config.settings,
+                                            voice_config.reference_audio,
                                         ):
                                             if not send_stream_item(("chunk", chunk)):
                                                 return
@@ -468,8 +465,7 @@ def build_app(
                                     for chunk in client.stream_speak(
                                         pending.strip(),
                                         voice_name,
-                                        voice_config.conditioning,
-                                        voice_config.settings,
+                                        voice_config.reference_audio,
                                     ):
                                         if not send_stream_item(("chunk", chunk)):
                                             return
@@ -493,7 +489,7 @@ def build_app(
                         TRACE_ID.reset(worker_trace_token)
 
                 producer_task = asyncio.create_task(asyncio.to_thread(produce_audio))
-                logger.info("[voice-trace] trace_id=%s event=turn.response-pipeline.started session=%s", trace_id, session_id)
+                logger.info("[voice-trace] trace_id=%s event=turn.response-pipeline.started session=%s elapsed_ms=%d", trace_id, session_id, round((time.monotonic() - turn_started) * 1000))
                 total_square_sum = 0.0
                 total_samples = 0
                 audible = False
@@ -532,14 +528,15 @@ def build_app(
                     yield SAMPLE_RATE, chunk_samples.reshape(1, -1)
                 await producer_task
                 logger.info(
-                    "[voice-trace] trace_id=%s event=turn.response-pipeline.finished session=%s response_chars=%d response=redacted",
+                    "[voice-trace] trace_id=%s event=turn.response-pipeline.finished session=%s elapsed_ms=%d response=%s",
                     trace_id,
                     session_id,
-                    sum(map(len, reply_parts)),
+                    round((time.monotonic() - turn_started) * 1000),
+                    json.dumps("".join(reply_parts).strip(), ensure_ascii=False),
                 )
                 if not audible:
                     raise TurnError("tts", "speech synthesis returned empty or silent audio")
-                logger.info("[voice-trace] trace_id=%s event=turn.audio.completed samples=%d output_rms=%.6f", trace_id, total_samples, float(np.sqrt(total_square_sum / total_samples)) if total_samples else 0.0)
+                logger.info("[voice-trace] trace_id=%s event=turn.audio.completed sample_rate=%d samples=%d output_rms=%.6f elapsed_ms=%d", trace_id, SAMPLE_RATE, total_samples, float(np.sqrt(total_square_sum / total_samples)) if total_samples else 0.0, round((time.monotonic() - turn_started) * 1000))
                 reply = "".join(reply_parts).strip()
                 histories.append(session_id, transcript, reply, system_message)
         except TurnError as error:
@@ -554,11 +551,12 @@ def build_app(
             if "stop_stream" in locals():
                 stop_stream.set()
         logger.info(
-            "[voice-trace] trace_id=%s event=turn.completed transcript_chars=%d response_chars=%d output_rms=%.6f content=redacted",
+            "[voice-trace] trace_id=%s event=turn.completed transcript=%s response=%s output_rms=%.6f elapsed_ms=%d",
             trace_id,
-            len(transcript),
-            len(reply),
+            json.dumps(transcript, ensure_ascii=False),
+            json.dumps(reply, ensure_ascii=False),
             float(np.sqrt(total_square_sum / total_samples)),
+            round((time.monotonic() - turn_started) * 1000),
         )
 
     reply_handler = ReplyOnPause(

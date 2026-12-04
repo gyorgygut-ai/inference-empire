@@ -2,10 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "AudioSpeechApi",
   "type": "object",
-  "required": ["input", "output"],
+  "required": ["input"],
   "properties": {
-    "input": {"$ref": "#/$defs/Input"},
-    "output": {"$ref": "#/$defs/Output"}
+    "input": {"$ref": "#/$defs/Input"}
   },
   "$defs": {
     "Input": {
@@ -14,33 +13,12 @@
         "model": {"minLength": 1, "title": "Model", "type": "string"},
         "input": {"minLength": 1, "title": "Input", "type": "string"},
         "voice": {"default": "alloy", "minLength": 1, "title": "Voice", "type": ["string", "null"]},
-        "conditioning_base64": {"title": "Conditioning Base64", "type": "string"},
-        "settings": {
-          "additionalProperties": false,
-          "properties": {
-            "exaggeration": {"title": "Exaggeration", "type": "number"},
-            "cfg_weight": {"title": "CFG Weight", "type": "number"},
-            "temperature": {"title": "Temperature", "type": "number"}
-          },
-          "title": "Settings",
-          "type": "object"
-        },
-        "response_format": {"default": "wav", "enum": ["wav"], "title": "Response Format", "type": "string"},
+        "reference_audio_base64": {"title": "Reference Audio Base64", "type": "string"},
+        "response_format": {"default": "pcm", "enum": ["pcm"], "title": "Response Format", "type": "string"},
         "speed": {"default": 1.0, "exclusiveMinimum": 0, "maximum": 4.0, "minimum": 0.25, "title": "Speed", "type": "number"}
       },
       "required": ["model", "input"],
       "title": "Input",
-      "type": "object"
-    },
-    "Output": {
-      "additionalProperties": false,
-      "properties": {
-        "audio_base64": {"minLength": 1, "title": "Audio Base64", "type": "string"},
-        "format": {"const": "wav", "title": "Format", "type": "string"},
-        "sample_rate": {"exclusiveMinimum": 0, "title": "Sample Rate", "type": "integer"}
-      },
-      "required": ["audio_base64", "format", "sample_rate"],
-      "title": "Output",
       "type": "object"
     }
   }

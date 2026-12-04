@@ -26,7 +26,7 @@ export default function () {
     JSON.stringify({
       model: budget.model,
       input: 'Say hello.',
-      response_format: 'wav',
+      response_format: 'pcm',
     }),
     {
       headers: {

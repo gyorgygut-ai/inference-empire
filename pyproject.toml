@@ -54,6 +54,7 @@ markers = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = ["**/.build/**"]
 
 [tool.ruff.lint]
 select = ["F", "E1", "E4", "E7", "W", "I", "N", "UP", "ARG", "RET", "PLC", "PLE", "TC", "PTH", "PERF", "RUF"]
@@ -80,11 +81,14 @@ ignore = [
 # else (PIL, numpy, boto3, apps.*) stays a hard error.
 allowed-unresolved-imports = [
     "torch.**", "diffusers.**", "transformers.**", "huggingface_hub.**",
-    "fastrtc.**", "aiortc.**", "faster_whisper.**", "soundfile.**",
+    "fastrtc.**", "aiortc.**", "nemo.**", "soundfile.**",
 ]
 
 [tool.ty.environment]
 python-version = "3.11"
+
+[tool.ty.src]
+exclude = ["**/.build/**"]
 
 [tool.ty.terminal]
 error-on-warning = false
@@ -112,6 +116,7 @@ min_confidence = 90
 ignore_names = ["messages", "generated", "cache_dir", "key"]
 exclude = [
     ".venv",
+    "**/.build/**",
     "node_modules",
     "apps/**/node_modules",
     "tools/**/node_modules",

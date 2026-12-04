@@ -26,6 +26,7 @@ class Model:
     cache_path: str
     volume: str
     declaration: Path
+    files: tuple[str, ...] = ()
 
 
 def declared_models(root: Path = ROOT) -> list[Model]:
@@ -59,8 +60,11 @@ def declared_models(root: Path = ROOT) -> list[Model]:
                     raise ValueError(f"{declaration}: invalid MODEL_CACHES entry")
                 url = values.get("url")
                 cache_path = values.get("path")
+                files = values.get("files", [])
                 if not isinstance(url, str) or not isinstance(cache_path, str):
                     raise ValueError(f"{declaration}: {name} needs string url and path")
+                if not isinstance(files, list) or not all(isinstance(item, str) for item in files):
+                    raise ValueError(f"{declaration}: {name} files must be a list of strings")
                 parsed = urlparse(url)
                 if parsed.scheme != "https" or parsed.netloc != "huggingface.co":
                     raise ValueError(f"{declaration}: unsupported Hugging Face URL {url!r}")
@@ -75,6 +79,7 @@ def declared_models(root: Path = ROOT) -> list[Model]:
                         cache_path=cache_path,
                         volume=f"model-cache-{name}",
                         declaration=declaration,
+                        files=tuple(files),
                     )
                 )
 
@@ -182,7 +187,7 @@ def seed_model(model: Model, volume_names: set[str]) -> None:
     revision = api.model_info(model.repo_id).sha
     if not revision:
         raise RuntimeError(f"Hugging Face did not return a revision for {model.repo_id}")
-    expected_files = api.list_repo_files(model.repo_id, revision=revision)
+    expected_files = list(model.files) or api.list_repo_files(model.repo_id, revision=revision)
     repo_cache_name = f"models--{model.repo_id.replace('/', '--')}"
     snapshot_path = f"{repo_cache_name}/snapshots/{revision}"
 
@@ -205,6 +210,7 @@ def seed_model(model: Model, volume_names: set[str]) -> None:
             revision=revision,
             cache_dir=cache_root,
             token=token,
+            allow_patterns=list(model.files) if model.files else None,
         )
         staged_repo = _cache_repo_dir(cache_root, model.repo_id)
         if not staged_repo.is_dir():

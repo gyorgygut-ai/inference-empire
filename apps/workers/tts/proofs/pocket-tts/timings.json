@@ -1,0 +1,46 @@
+{
+  "model": "Pocket TTS",
+  "default_voice_mapping": "alloy -> alba",
+  "text": "This is the first sentence of the Pocket TTS timing probe. This is the second sentence, to measure completion after the first audio chunk.",
+  "warmup": {
+    "model_load_ms": 10907,
+    "default_voice_setup_ms": 967,
+    "warmup_first_audio_s": 12.0469,
+    "warmup_total_response_s": 12.5191
+  },
+  "outputs": {
+    "default": {
+      "wav": "apps/workers/tts/proofs/pocket-tts/default.wav",
+      "first_audio_after_request_s": 0.0709,
+      "total_response_s": 1.7258,
+      "streamed_before_completion": true,
+      "model_load_ms": 10907,
+      "voice_setup_ms": 0,
+      "audio_duration_s": 6.88,
+      "pcm_bytes": 330240,
+      "peak_sample": 23502
+    },
+    "peppuccino": {
+      "wav": "apps/workers/tts/proofs/pocket-tts/peppuccino.wav",
+      "first_audio_after_request_s": 2.0121,
+      "total_response_s": 3.5412,
+      "streamed_before_completion": true,
+      "model_load_ms": 10907,
+      "voice_setup_ms": 1922,
+      "audio_duration_s": 6.24,
+      "pcm_bytes": 299520,
+      "peak_sample": 18777
+    },
+    "master": {
+      "wav": "apps/workers/tts/proofs/pocket-tts/master.wav",
+      "first_audio_after_request_s": 0.975,
+      "total_response_s": 2.5902,
+      "streamed_before_completion": true,
+      "model_load_ms": 10907,
+      "voice_setup_ms": 898,
+      "audio_duration_s": 6.32,
+      "pcm_bytes": 303360,
+      "peak_sample": 23013
+    }
+  }
+}

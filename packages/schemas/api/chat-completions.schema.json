@@ -25,7 +25,11 @@
             "additionalProperties": false
           }
         },
-        "stream": { "type": "boolean" }
+        "stream": { "type": "boolean" },
+        "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
+        "max_completion_tokens": { "type": "integer", "minimum": 1 },
+        "reasoning_effort": { "enum": ["low"] },
+        "include_reasoning": { "type": "boolean" }
       },
       "additionalProperties": false
     },

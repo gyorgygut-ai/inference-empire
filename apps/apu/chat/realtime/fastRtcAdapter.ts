@@ -259,12 +259,28 @@ const connectFastRtc = async (
       void peer.getStats().then((reports) => {
         let inboundAudioBytes = 0
         let inboundAudioLevel: number | undefined
+        let inboundAudioSamples = 0
+        let inboundAudioSampleDuration = 0
+        let inboundAudioPacketsLost = 0
+        let inboundAudioJitterBufferEmitted = 0
         const reportById = new Map<string, RTCStats>()
         for (const report of reports.values()) {
           reportById.set(report.id, report)
           if (report.type === "inbound-rtp" && "bytesReceived" in report &&
             (report.kind === "audio" || report.mediaType === "audio")) {
             inboundAudioBytes += report.bytesReceived
+            if ("totalSamplesReceived" in report && typeof report.totalSamplesReceived === "number") {
+              inboundAudioSamples += report.totalSamplesReceived
+            }
+            if ("totalSamplesDuration" in report && typeof report.totalSamplesDuration === "number") {
+              inboundAudioSampleDuration += report.totalSamplesDuration
+            }
+            if ("packetsLost" in report && typeof report.packetsLost === "number") {
+              inboundAudioPacketsLost += report.packetsLost
+            }
+            if ("jitterBufferEmittedCount" in report && typeof report.jitterBufferEmittedCount === "number") {
+              inboundAudioJitterBufferEmitted += report.jitterBufferEmittedCount
+            }
             if ("audioLevel" in report && typeof report.audioLevel === "number") {
               inboundAudioLevel = report.audioLevel
             }
@@ -281,6 +297,10 @@ const connectFastRtc = async (
         }
         trace(traceId, "rtc.media-stats", {
           inboundAudioBytes,
+          inboundAudioSamples,
+          inboundAudioSampleDuration,
+          inboundAudioPacketsLost,
+          inboundAudioJitterBufferEmitted,
           inboundAudioLevel,
           localCandidateType: selectedPair && "localCandidateId" in selectedPair
             ? candidateType(selectedPair.localCandidateId)

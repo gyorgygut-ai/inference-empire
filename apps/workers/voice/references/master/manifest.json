@@ -1,10 +1,4 @@
 {
-  "settings": {
-    "temperature": 0.8,
-    "repetition_penalty": 1.0
-  },
-  "score": 0.7879637479782104,
-  "model": "chatterbox-turbo",
   "score_history": [
     {
       "benchmark_version": 4,

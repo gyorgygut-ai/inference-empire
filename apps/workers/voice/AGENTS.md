@@ -4,10 +4,11 @@ Realtime voice worker. Client connects directly over WebRTC.
 
 ## LLM provider
 
-- Call Groq's OpenAI-compatible Chat Completions endpoint directly; do not route through `worker-llm`.
-- Configure the API base URL, model ID, and output-token cap in the tracked root `.env` using the schemas package contracts.
-- Map root `SECRET_GROQ_API_KEY` to runtime `LLM_CHAT_COMPLETIONS_API_KEY`; never expose it to browser clients or log it.
-- Use `openai/gpt-oss-20b` with streaming, temperature `0.7`, low reasoning effort, hidden reasoning, and the configured completion-token cap.
+- Route OpenAI-compatible Chat Completions requests through the GPT-OSS/Groq router profile; do not call Groq directly or route through `worker-llm`.
+- In dev, use the local router at `http://127.0.0.1:${DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT}` and its `SECRET_ROUTER_FLUX2_AUTH_TOKEN` credential.
+- On deploy, use `router_openai_gpt_oss_20b` and the same router credential; the voice worker must not receive the Groq API key.
+- Keep `openai/gpt-oss-20b`, streaming, temperature `0.7`, low reasoning effort, hidden reasoning, and the configured completion-token cap.
+- The router must pass upstream SSE responses through without buffering so the voice worker can consume streamed content.
 - Every default and persona system prompt must preserve the shared spoken-response instructions: concise natural speech, usually one to three short sentences, no Markdown/lists/tables/emoji, answer directly, and ask follow-up questions only when needed.
 
 ---
@@ -19,33 +20,17 @@ Realtime voice worker. Client connects directly over WebRTC.
 - **Problem**: I want to use reference voices for voice generation
 - **Structure**: 
   - A `./references/{voice}` folder per persona
-  - `{voice}/reference.wav`: the reference voice file
-  - `{voice}/transcript.md`: reference transcript, optional, use if available
+  - `{voice}/reference.wav`: local, untracked reference audio sent to Pocket TTS
+  - `{voice}/transcript.md`: optional local transcript
   - `{voice}/voice-prompt.md`: personality prompt to be used for that voice
-  - `{voice}/conditioning.pt`: pre-generated, to be used when generating
-  - `{voice}/manifest.json`: uniform, describes best settings voice + last similarity score
+  - `{voice}/manifest.json`: persona metadata and historical voice-score records
 - **Approach**: 
   - Default voice: `alloy` 
   - Untracked: `reference.wav`, `transcript.md`
-  - Tracked: `./references`, `voice-prompt.md`, `conditioning.pt`, `manifest.json`
-  - Pregeneration: one generic tool that generates `conditioning.pt` and `manifest.json`
-  - Voice generation: use `conditining.pt`, `voice-prompt.md`, `manifest.json`
-  - Scoring: use `SpeechBrain`. one generic tool to score voice generations against reference
-  - Similarity: a minimum similarity score of `0.5` is required, and proven by manifest
-  - Different settings per reference may be needed to achieve score. Adjust and score until sufficient
-- **Outcome**: Voice generations with proven high similarity
-
-**Iterative Voice Cloning**:
-
-- **Problem**: I want to achieve as high voice similarity as possible.
-- **Approach**:
-  - Keep the reference audio, conditioning, model, scoring setup, and one fixed multi-sentence benchmark text unchanged across comparisons.
-  - Record a baseline score and all synthesis settings; use the same generation seed for every round.
-  - Tune `exaggeration` with small, documented trials.
-  - Keep `temperature` fixed during those trials; change it only in a separate experiment if needed.
-  - Save every round’s settings and score, including low scores; select the best measured settings.
-  - Rerun the best settings to confirm the improvement before updating the manifest’s best settings.
-  - Set a reasonable iteration cap before tuning; stop at the cap and report the best result, even if it did not improve.
+  - Tracked: `voice-prompt.md`, `manifest.json`
+  - Voice generation: send `reference.wav` directly to Pocket TTS as `reference_audio_base64`; use `voice-prompt.md` as the persona prompt
+  - Reference WAV files are local-only; deployed named reference voices require WAV assets to be supplied separately
+- **Outcome**: Voice generation uses the selected local reference audio and persona prompt
 
 **Authentication**:
 

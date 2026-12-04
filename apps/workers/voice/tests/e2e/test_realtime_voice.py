@@ -1,4 +1,5 @@
 import asyncio
+import io
 import json
 import math
 import os
@@ -13,12 +14,16 @@ from aioice import TransportPolicy
 from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
 from aiortc.contrib.media import MediaPlayer
 from aiortc.mediastreams import MediaStreamError
+from av.audio.resampler import AudioResampler
 
 BASE = os.environ["VOICE_REALTIME_SESSION_API_URL"].rstrip("/")
 SERVER_TOKEN = os.environ["VOICE_WORKER_AUTH_TOKEN"]
+STT_BASE = os.environ["STT_AUDIO_TRANSCRIPTIONS_API_URL"].rstrip("/")
+STT_TOKEN = os.environ["STT_AUDIO_TRANSCRIPTIONS_API_KEY"]
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 MESSAGE_AUDIO = FIXTURES / "message.wav"
 CLIENT_TIMEOUT = httpx.Timeout(connect=2.0, read=30.0, write=5.0, pool=2.0)
+VOICE_END_SILENCE_SECONDS = 15.0
 UNSET = object()
 
 
@@ -27,6 +32,31 @@ def _output_rms(samples: np.ndarray) -> float:
     if np.issubdtype(samples.dtype, np.floating):
         normalized *= 32767
     return math.sqrt(float(np.mean(np.square(normalized))))
+
+
+def _client_audio_wav(frames: list[np.ndarray]) -> bytes:
+    samples = np.concatenate(frames).astype("<i2", copy=False)
+    output = io.BytesIO()
+    with wave.open(output, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(24_000)
+        audio.writeframes(samples.tobytes())
+    return output.getvalue()
+
+
+def _transcribe_client_audio(audio: bytes, filename: str) -> str:
+    response = httpx.post(
+        f"{STT_BASE}/v1/audio/transcriptions",
+        headers={"Authorization": f"Bearer {STT_TOKEN}"},
+        files={"file": (filename, audio, "audio/wav")},
+        data={"model": "parakeet_tdt_0_6b_v3", "response_format": "json"},
+        timeout=CLIENT_TIMEOUT,
+    )
+    assert response.status_code == 200, response.text
+    text = response.json().get("text")
+    assert isinstance(text, str) and text.strip(), "client audio transcript was empty"
+    return text.strip()
 
 
 def _run_async(coroutine):
@@ -68,9 +98,16 @@ async def _start_call(
     voice: object = UNSET,
     audio_path: Path = MESSAGE_AUDIO,
     relay_only: bool = False,
+    timings: dict[str, float] | None = None,
+    voice_finished: asyncio.Event | None = None,
+    received_frames: list[np.ndarray] | None = None,
 ):
+    setup_started = time.perf_counter()
     async with httpx.AsyncClient(timeout=CLIENT_TIMEOUT) as client:
+        phase_started = time.perf_counter()
         secret = await _client_secret(client, voice)
+        if timings is not None:
+            timings["client_secret_ms"] = (time.perf_counter() - phase_started) * 1000
         configuration = RTCConfiguration(
             iceServers=[
                 RTCIceServer(
@@ -89,27 +126,59 @@ async def _start_call(
         received_audio = asyncio.Event()
         output_rms: list[float] = []
         channel_messages: list[str] = []
+        voice_end_timer: asyncio.TimerHandle | None = None
+        output_resampler = AudioResampler(format="s16", layout="mono", rate=24_000)
+
+        def capture_frame(frame) -> None:
+            if received_frames is None:
+                return
+            samples = frame.to_ndarray().reshape(-1)
+            if _output_rms(samples) > 32:
+                received_frames.append(samples.copy())
+
+        @peer.on("connectionstatechange")
+        async def connection_state_changed():
+            if peer.connectionState == "connected" and timings is not None:
+                timings.setdefault("connected_at", time.perf_counter())
 
         @channel.on("message")
         def receive_message(message):
             if isinstance(message, str):
                 channel_messages.append(message)
+                print(f"[voice-client] data_channel_payload={message}")
 
         @peer.on("track")
         async def receive_audio(track):
+            nonlocal voice_end_timer
             while True:
                 try:
                     frame = await track.recv()
                 except MediaStreamError:
+                    for output_frame in output_resampler.resample(None):
+                        capture_frame(output_frame)
                     return
                 rms = _output_rms(frame.to_ndarray())
                 output_rms.append(rms)
+                for output_frame in output_resampler.resample(frame):
+                    capture_frame(output_frame)
                 if rms > 32:
+                    if timings is not None:
+                        timings.setdefault("first_audible_at", time.perf_counter())
+                        timings["last_audible_at"] = time.perf_counter()
+                        timings["audible_samples"] = timings.get("audible_samples", 0) + frame.to_ndarray().size
                     received_audio.set()
+                    if voice_finished is not None:
+                        if voice_end_timer is not None:
+                            voice_end_timer.cancel()
+                        voice_end_timer = asyncio.get_running_loop().call_later(
+                            VOICE_END_SILENCE_SECONDS,
+                            voice_finished.set,
+                        )
 
         try:
             offer = await peer.createOffer()
             relay_connections = _set_relay_only_policy(peer) if relay_only else []
+            phase_started = time.perf_counter()
             await peer.setLocalDescription(offer)
             if relay_only:
                 _restrict_to_relay_protocols(relay_connections)
@@ -118,6 +187,9 @@ async def _start_call(
                 if asyncio.get_running_loop().time() >= deadline:
                     raise TimeoutError("ICE gathering timed out")
                 await asyncio.sleep(0.1)
+            if timings is not None:
+                timings["ice_gathering_ms"] = (time.perf_counter() - phase_started) * 1000
+            phase_started = time.perf_counter()
             answer = await client.post(
                 f"{BASE}/v1/realtime/calls",
                 headers={"Authorization": f"Bearer {secret['value']}"},
@@ -125,11 +197,17 @@ async def _start_call(
             )
             assert answer.status_code == 200, answer.text
             assert answer.headers.get("content-type", "").startswith("application/sdp")
+            if timings is not None:
+                timings["offer_roundtrip_ms"] = (time.perf_counter() - phase_started) * 1000
+            phase_started = time.perf_counter()
             await peer.setRemoteDescription(
                 RTCSessionDescription(
                     sdp=answer.text, type="answer"
                 )
             )
+            if timings is not None:
+                timings["remote_description_ms"] = (time.perf_counter() - phase_started) * 1000
+                timings["setup_total_ms"] = (time.perf_counter() - setup_started) * 1000
             return (
                 peer,
                 player,
@@ -224,11 +302,44 @@ def test_call_with_missing_or_invalid_session_token_returns_401():
 
 
 async def _call_returns_audio() -> bool:
+    timings: dict[str, float] = {}
+    voice_finished = asyncio.Event()
+    received_frames: list[np.ndarray] = []
     peer, player, _, received_audio, output_rms, messages, _ = await _start_call(
-        relay_only=True
+        relay_only=True,
+        timings=timings,
+        voice_finished=voice_finished,
+        received_frames=received_frames,
     )
     try:
         await _wait_for_audio(received_audio, messages)
+        await asyncio.wait_for(voice_finished.wait(), timeout=120)
+        connected_at = timings.get("connected_at")
+        first_audible_at = timings.get("first_audible_at")
+        last_audible_at = timings.get("last_audible_at")
+        print(
+            "[voice-perf] "
+            + " ".join(
+                f"{key}={value:.1f}"
+                for key, value in timings.items()
+                if key.endswith("_ms")
+            )
+            + " connection_to_first_audible_ms="
+            + (
+                f"{(first_audible_at - connected_at) * 1000:.1f}"
+                if connected_at is not None and first_audible_at is not None
+                else "unavailable"
+            )
+            + f" output_rms={max(output_rms, default=0):.2f}"
+            + f" audible_audio_seconds={timings.get('audible_samples', 0) / 24_000:.2f}"
+            + " connection_to_full_voice_ms="
+            + (
+                f"{(last_audible_at - connected_at) * 1000:.1f}"
+                if connected_at is not None and last_audible_at is not None
+                else "unavailable"
+            )
+            + f" end_confirmed_after_silence_seconds={VOICE_END_SILENCE_SECONDS:.1f}"
+        )
         ice_transport = peer.sctp.transport._transport
         selected_pairs = ice_transport._connection._nominated.values()
         relayed = any(
@@ -250,6 +361,13 @@ async def _call_returns_audio() -> bool:
                 f"output_rms={audible_rms:.2f}, "
                 f"nominated_pairs={pairs}"
             )
+        assert received_frames, "client received no non-silent response frames"
+        input_transcript = _transcribe_client_audio(MESSAGE_AUDIO.read_bytes(), "fixture-input.wav")
+        response_transcript = _transcribe_client_audio(
+            _client_audio_wav(received_frames), "client-received-response.wav"
+        )
+        print(f"[voice-client] input_transcript={input_transcript}")
+        print(f"[voice-client] received_response_transcript={response_transcript}")
         return True
     finally:
         await peer.close()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import logging
 import math
 import os
@@ -11,8 +12,10 @@ import time
 import wave
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 from urllib.parse import urlparse
+from urllib.request import Request as UrlRequest
+from urllib.request import urlopen
 
 from dist.contract_stt_audio_transcriptions import Input, Output
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -24,10 +27,18 @@ from shared.auth import require_bearer_token
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-MODELS = {
-    "faster_whisper_large_v3": {
-        "url": "https://huggingface.co/Systran/faster-whisper-large-v3",
-        "path": "./hf-cache/faster_whisper_large_v3",
+MODEL_NAME = "parakeet_tdt_0_6b_v3"
+class ModelConfig(TypedDict):
+    url: str
+    path: str
+    files: NotRequired[list[str]]
+
+
+MODELS: dict[str, ModelConfig] = {
+    "parakeet_tdt_0_6b_v3": {
+        "url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+        "path": "./hf-cache/parakeet_tdt_0_6b_v3",
+        "files": ["parakeet-tdt-0.6b-v3.nemo"],
     },
 }
 MODEL_LOCK = threading.RLock()
@@ -97,34 +108,48 @@ def load_model() -> Any:
     with MODEL_LOCK:
         if MODEL_STATE is not None:
             return MODEL_STATE
-        from faster_whisper import WhisperModel
         from huggingface_hub import snapshot_download
-        model_path = Path(
+        from nemo.collections.asr.models import ASRModel
+
+        model_snapshot = Path(
             snapshot_download(
-                repo_id=urlparse(MODELS["faster_whisper_large_v3"]["url"]).path.strip("/"),
-                cache_dir=MODELS["faster_whisper_large_v3"]["path"],
+                repo_id=urlparse(MODELS[MODEL_NAME]["url"]).path.strip("/"),
+                cache_dir=MODELS[MODEL_NAME]["path"],
                 token=os.environ["SECRET_HUGGINGFACE_TOKEN"],
+                allow_patterns=["*.nemo"],
             )
         )
-        device = os.environ.get("STT_DEVICE", "cuda")
-        compute_type = os.environ.get(
-            "STT_COMPUTE_TYPE", "float16" if device == "cuda" else "int8"
-        )
-        MODEL_STATE = WhisperModel(
-            str(model_path), device=device, compute_type=compute_type
+        checkpoint = model_snapshot / "parakeet-tdt-0.6b-v3.nemo"
+        MODEL_STATE = ASRModel.restore_from(
+            restore_path=str(checkpoint), map_location=os.environ.get("STT_DEVICE", "cuda")
         )
         return MODEL_STATE
 
 
 def transcribe(request: Input, model: Any | None = None) -> Output:
     audio = decode_audio(request)
+    if request.model != MODEL_NAME:
+        raise ValueError(f"Unsupported model: {request.model}")
+    if os.environ.get("STT_BACKEND", "nemo") == "fluidaudio":
+        bridge_url = os.environ.get("STT_FLUIDAUDIO_URL", "http://127.0.0.1:18765/transcribe")
+        bridge_request = UrlRequest(
+            bridge_url,
+            data=json.dumps({"audio_base64": base64.b64encode(audio).decode("ascii")}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(bridge_request, timeout=120) as response:
+            return transcription_output(json.load(response)["text"])
     engine = model if model is not None else load_model()
     suffix = Path(request.filename or "audio.wav").suffix or ".audio"
     with tempfile.NamedTemporaryFile(suffix=suffix) as audio_file:
         audio_file.write(audio)
         audio_file.flush()
-        segments, _ = engine.transcribe(audio_file.name, language=request.language, initial_prompt=request.prompt or None, temperature=request.temperature)
-        text = " ".join(segment.text.strip() for segment in segments).strip()
+        result = engine.transcribe(
+            [audio_file.name], batch_size=1, return_hypotheses=True
+        )
+        hypothesis = result[0][0] if isinstance(result[0], list) else result[0]
+        text = hypothesis.text if hasattr(hypothesis, "text") else str(hypothesis)
     return transcription_output(text)
 
 

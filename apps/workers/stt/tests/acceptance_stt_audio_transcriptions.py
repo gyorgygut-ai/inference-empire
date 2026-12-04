@@ -34,7 +34,7 @@ def main():
             f"{BASE}/v1/audio/transcriptions",
             headers=HEADERS,
             files={"file": ("fixture.wav", wav_fixture(), "audio/wav")},
-            data={"model": "faster_whisper_large_v3", "response_format": "json"},
+            data={"model": "parakeet_tdt_0_6b_v3", "response_format": "json"},
         )
         assert response.status_code == 200, "valid audio request failed"
         text = response.json().get("text")

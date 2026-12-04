@@ -27,15 +27,16 @@ def test_discovers_worker_models_without_importing_worker_modules() -> None:
         "flux2_klein9b_sdnq4",
         "segmind_tiny_sd",
         "qwen2_vl_2b_instruct",
-        "qwen2_5_3b_instruct",
-        "faster_whisper_large_v3",
-        "resembleai_chatterbox_tts",
+        "parakeet_tdt_0_6b_v3",
     }
     assert by_name["flux2_klein9b_sdnq4"].repo_id == (
         "Disty0/FLUX.2-klein-9B-SDNQ-4bit-dynamic-svd-r32"
     )
-    assert by_name["faster_whisper_large_v3"].volume == (
-        "model-cache-faster_whisper_large_v3"
+    assert by_name["parakeet_tdt_0_6b_v3"].volume == (
+        "model-cache-parakeet_tdt_0_6b_v3"
+    )
+    assert by_name["parakeet_tdt_0_6b_v3"].files == (
+        "parakeet-tdt-0.6b-v3.nemo",
     )
 
 

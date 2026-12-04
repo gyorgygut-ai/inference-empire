@@ -1,8 +1,4 @@
 {
-  "settings": {
-    "temperature": 0.8
-  },
-  "score": 0.8089686036109924,
   "score_history": [
     {
       "benchmark_version": 3,
@@ -223,6 +219,5 @@
       "device": "mps",
       "generation_seconds": 262.2937552920048
     }
-  ],
-  "model": "chatterbox-turbo"
+  ]
 }
