@@ -39,7 +39,7 @@ class FakeModel:
     def get_state_for_audio_prompt(self, _audio):
         return object()
 
-    def generate_audio_stream(self, _state, _text):
+    def generate_audio_stream(self, _state, _text, frames_after_eos=None):
         yield FakeTensor()
 
 
@@ -80,5 +80,11 @@ def test_pocket_tts_trial_saves_audio_and_appends_pocket_score(voice_dir, tmp_pa
     entry = manifest["score_history"][0]
     assert score == entry["score"] == 0.73
     assert entry["model"] == "pocket-tts==4.0.1"
-    assert entry["settings"] == {"temperature": 0.3}
+    assert entry["settings"]["temperature"] == 0.3
+    assert entry["settings"]["sampler_decode_steps"] == 1
+    assert entry["settings"]["speed"] == 1.0
+    assert entry["settings"]["model_config"] == "english"
+    assert entry["settings"]["noise_clamp"] is None
+    assert entry["settings"]["eos_threshold"] is None
+    assert entry["settings"]["frames_after_eos"] is None
     assert Path(entry["output_file"]).is_file()

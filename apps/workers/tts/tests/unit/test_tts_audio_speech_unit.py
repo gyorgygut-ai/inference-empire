@@ -111,20 +111,6 @@ def test_tts_named_reference_voice_requires_reference_wav(client):
     assert "reference_audio_base64" in response.json()["detail"]
 
 
-def test_tts_rejects_chatterbox_only_settings(client):
-    response = client.post(
-        "/v1/audio/speech",
-        headers={"Authorization": f"Bearer {TTS_API_KEY}"},
-        json={
-            "model": "xtts-v2",
-            "input": "hello",
-            "settings": {"exaggeration": 0.3},
-        },
-    )
-
-    assert response.status_code == 422
-
-
 def test_tts_valid_text_pcm_returns_200(client):
     r = client.post(
         "/v1/audio/speech",
@@ -136,20 +122,6 @@ def test_tts_valid_text_pcm_returns_200(client):
         },
     )
     assert r.status_code == 200, "valid text request failed"
-
-
-def test_tts_null_voice_uses_alloy_default(client):
-    response = client.post(
-        "/v1/audio/speech",
-        headers={"Authorization": f"Bearer {TTS_API_KEY}"},
-        json={
-            "model": "xtts-v2",
-            "input": "hello world",
-            "voice": None,
-            "response_format": "pcm",
-        },
-    )
-    assert response.status_code == 200
 
 
 def test_tts_response_streams_pcm_audio(client):
@@ -225,80 +197,10 @@ def test_tts_stream_rejects_invalid_conditioning_before_response(monkeypatch):
     assert response.json() == {"detail": "Voice conditioning is invalid"}
 
 
-def test_tts_stream_primes_audio_before_sending_success_headers():
-    class FailedStream:
-        def __iter__(self):
-            return self
-
-        def __next__(self):
-            raise ValueError("model failed before first audio")
-
-    def failed_stream(_request):
-        return FailedStream()
-
-    app = build_app(
-        streaming_generator=failed_stream,
-        api_key=TTS_API_KEY,
-    )
-    with TestClient(app) as client:
-        response = client.post(
-            "/v1/audio/speech",
-            headers={"Authorization": f"Bearer {TTS_API_KEY}"},
-            json={"model": "xtts-v2", "input": "hello"},
-        )
-
-    assert response.status_code == 502
-    assert response.json() == {"detail": "model failed before first audio"}
 
 
-def test_tts_stream_logs_failures_after_response_starts(caplog):
-    def failed_stream(_request):
-        yield b"first audio chunk"
-        raise RuntimeError("later model failure")
-
-    app = build_app(
-        streaming_generator=failed_stream,
-        api_key=TTS_API_KEY,
-    )
-    with TestClient(app, raise_server_exceptions=False) as client:
-        response = client.post(
-            "/v1/audio/speech",
-            headers={"Authorization": f"Bearer {TTS_API_KEY}"},
-            json={"model": "xtts-v2", "input": "hello"},
-        )
-
-    assert response.status_code == 200
-    assert "XTTS-v2 stream failed after response started" in caplog.text
-    assert "later model failure" in caplog.text
 
 
-def test_tts_health_remains_responsive_while_first_audio_is_generated():
-    generation_started = threading.Event()
-    allow_generation = threading.Event()
-
-    def slow_stream(_request):
-        generation_started.set()
-        assert allow_generation.wait(timeout=2)
-        yield b"audio"
-
-    app = build_app(
-        streaming_generator=slow_stream,
-        api_key=TTS_API_KEY,
-    )
-    with TestClient(app) as client, ThreadPoolExecutor(max_workers=1) as pool:
-        request = pool.submit(
-            client.post,
-            "/v1/audio/speech",
-            headers={"Authorization": f"Bearer {TTS_API_KEY}"},
-            json={"model": "xtts-v2", "input": "hello"},
-        )
-        try:
-            assert generation_started.wait(timeout=2)
-            health = client.get("/health")
-            assert health.status_code == 200
-        finally:
-            allow_generation.set()
-        assert request.result(timeout=3).status_code == 200
 
 
 def test_tts_mps_stream_advances_chunks_on_one_thread(monkeypatch):

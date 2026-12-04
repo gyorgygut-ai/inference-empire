@@ -24,7 +24,7 @@ TRACE_ID: contextvars.ContextVar[str] = contextvars.ContextVar("voice_trace_id",
 
 INFERENCE_TIMEOUT = httpx.Timeout(connect=2.0, read=120.0, write=2.0, pool=1.0)
 LLM_TIMEOUT = httpx.Timeout(connect=2.0, read=120.0, write=2.0, pool=1.0)
-TTS_TIMEOUT = httpx.Timeout(connect=2.0, read=120.0, write=2.0, pool=1.0)
+TTS_TIMEOUT = httpx.Timeout(connect=2.0, read=600.0, write=2.0, pool=1.0)
 STT_MODEL = "parakeet_tdt_0_6b_v3"
 
 
@@ -364,10 +364,12 @@ class InferenceClient:
             ) as client:
                 with client.stream("POST", url, json=request) as response:
                     logger.info(
-                        "[voice-trace] trace_id=%s event=inference.response stage=tts status=%d content_type=%s elapsed_ms=%d response_body=audio-redacted",
+                        "[voice-trace] trace_id=%s event=inference.response stage=tts status=%d content_type=%s model_load_ms=%s voice_setup_ms=%s elapsed_ms=%d response_body=audio-redacted",
                         TRACE_ID.get(),
                         response.status_code,
                         response.headers.get("content-type", "unknown"),
+                        response.headers.get("x-tts-model-load-ms", "unknown"),
+                        response.headers.get("x-tts-voice-setup-ms", "unknown"),
                         round((time.monotonic() - started) * 1000),
                     )
                     response.raise_for_status()

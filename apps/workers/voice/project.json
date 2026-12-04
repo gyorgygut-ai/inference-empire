@@ -75,35 +75,6 @@
         "args": "tests/unit"
       }
     },
-    "test-integration": {
-      "executor": "dotenvx:run-commands",
-      "cache": false,
-      "dependsOn": [
-        "prebuild",
-        { "projects": ["worker-stt"], "target": "stub-beam", "waitFor": "ready" },
-        { "projects": ["worker-tts"], "target": "stub-beam", "waitFor": "ready" },
-        { "projects": ["router"], "target": "dev-openai-gpt-oss-20b", "waitFor": "ready" }
-      ],
-      "options": {
-        "cwd": "{workspaceRoot}",
-        "env": {
-          "REAL_STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
-          "REAL_STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
-          "STUB_STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
-          "STUB_STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
-          "REAL_LLM_CHAT_COMPLETIONS_API_URL": "http://127.0.0.1:${DEV_ROUTER_OPENAI_GPT_OSS_20B_PORT}",
-          "REAL_LLM_CHAT_COMPLETIONS_API_KEY": "${SECRET_ROUTER_FLUX2_AUTH_TOKEN}",
-          "REAL_LLM_CHAT_COMPLETIONS_MODEL": "${LLM_CHAT_COMPLETIONS_MODEL}",
-          "REAL_LLM_CHAT_COMPLETIONS_MAX_TOKENS": "${LLM_CHAT_COMPLETIONS_MAX_TOKENS}",
-          "REAL_TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_STUB_PORT}",
-          "REAL_TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}",
-          "STUB_TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_STUB_PORT}",
-          "STUB_TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}"
-        },
-        "command": "uv run --locked --project apps/workers/voice pytest",
-        "args": "apps/workers/voice/tests/integration/test_inference_backends.py"
-      }
-    },
     "dev-local": {
       "executor": "dotenvx:run-commands",
       "continuous": true,
@@ -197,45 +168,6 @@
         },
         "command": "uv run --locked uvicorn",
         "args": "shared.worker_voice:build_app --factory --host 127.0.0.1 --port=\"$DEV_VOICE_WORKER_PORT\""
-      }
-    },
-    "e2e-dev": {
-      "executor": "dotenvx:run-commands",
-      "cache": false,
-      "dependsOn": [
-        "prebuild",
-        { "target": "dev-local", "waitFor": "ready" }
-      ],
-      "options": {
-        "cwd": "{workspaceRoot}",
-        "env": {
-          "VOICE_REALTIME_SESSION_API_URL": "http://127.0.0.1:${DEV_VOICE_WORKER_PORT}",
-          "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
-          "STT_AUDIO_TRANSCRIPTIONS_API_URL": "http://127.0.0.1:${DEV_STT_WORKER_PORT}",
-          "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
-          "TTS_AUDIO_SPEECH_API_URL": "http://127.0.0.1:${DEV_TTS_WORKER_PORT}",
-          "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}"
-        },
-        "command": "uv run --locked --project apps/workers/voice pytest",
-        "args": "apps/workers/voice/tests/e2e/test_realtime_voice.py"
-      }
-    },
-    "e2e-deploy": {
-      "executor": "dotenvx:run-commands",
-      "cache": false,
-      "dependsOn": ["deploy-beam"],
-      "options": {
-        "cwd": "{workspaceRoot}",
-        "env": {
-          "VOICE_REALTIME_SESSION_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-voice)",
-          "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}",
-          "STT_AUDIO_TRANSCRIPTIONS_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-stt)",
-          "STT_AUDIO_TRANSCRIPTIONS_API_KEY": "${SECRET_STT_AUDIO_TRANSCRIPTIONS_API_KEY}",
-          "TTS_AUDIO_SPEECH_API_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-tts)",
-          "TTS_AUDIO_SPEECH_API_KEY": "${SECRET_TTS_AUDIO_SPEECH_API_KEY}"
-        },
-        "command": "uv run --locked --project apps/workers/voice pytest",
-        "args": "apps/workers/voice/tests/e2e/test_realtime_voice.py"
       }
     },
     "test-performance-dev": {

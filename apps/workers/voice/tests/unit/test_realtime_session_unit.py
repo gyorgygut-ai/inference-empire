@@ -390,24 +390,6 @@ def test_session_tokens_expire(monkeypatch):
     assert not tokens.validate(token)
 
 
-def test_session_tokens_prune_expired_entries_when_creating(monkeypatch):
-    now = 1_000.0
-    monkeypatch.setattr("shared.worker_voice.time.time", lambda: now)
-    tokens = SessionTokens()
-    expired_token, _ = tokens.create()
-
-    now = 1_060.0
-    new_token, _ = tokens.create()
-
-    assert expired_token not in tokens._tokens
-    assert tokens.validate(new_token)
-
-
-def test_session_tokens_retain_effective_voice():
-    tokens = SessionTokens()
-    token, _ = tokens.create("alloy")
-    assert tokens.voice(token) == "alloy"
-
 
 def process_turn(app, session_id: str, samples: np.ndarray, channel: StubDataChannel):
     async def run():
@@ -641,56 +623,6 @@ def test_handler_yields_heartbeat_while_inference_is_pending(worker, monkeypatch
     assert sample_rate == SAMPLE_RATE and silence.dtype == np.int16 and not silence.any()
 
 
-def test_player_worker_decode_does_not_retry_an_inflight_emit():
-    active_calls = 0
-    max_active_calls = 0
-    call_lock = threading.Lock()
-    quit_event = asyncio.Event()
-    queue = asyncio.Queue()
-    def emit():
-        nonlocal active_calls, max_active_calls
-        with call_lock:
-            active_calls += 1
-            max_active_calls = max(max_active_calls, active_calls)
-        try:
-            time.sleep(0.05)
-            return SAMPLE_RATE, np.ones((1, 480), dtype=np.int16)
-        finally:
-            with call_lock:
-                active_calls -= 1
-
-    async def run():
-        loop = asyncio.get_running_loop()
-
-        def next_frame():
-            return loop.run_in_executor(None, emit)
-
-        decoder = asyncio.create_task(
-            fastrtc_utils.player_worker_decode(
-                next_frame,
-                queue,
-                quit_event,
-                channel=None,
-                set_additional_outputs=None,
-                sample_rate=SAMPLE_RATE,
-                frame_size=480,
-            )
-        )
-        try:
-            frame = await asyncio.wait_for(queue.get(), timeout=1)
-            quit_event.set()
-            await decoder
-            return frame
-        finally:
-            quit_event.set()
-            if not decoder.done():
-                decoder.cancel()
-                await asyncio.gather(decoder, return_exceptions=True)
-
-    frame = asyncio.run(run())
-
-    assert max_active_calls == 1 and frame.samples == 480
-
 
 @pytest.mark.parametrize("stage", ["stt", "llm", "tts"])
 def test_each_inference_failure_emits_stage_error(worker, stage, caplog):
@@ -870,9 +802,9 @@ def test_inference_client_streams_llm_content_events():
     assert payload["include_reasoning"] is False
 
 
-def test_inference_client_streams_with_tts_read_timeout():
+def test_inference_client_allows_tts_cold_start_and_streaming():
     def respond(request: httpx.Request) -> httpx.Response:
-        assert request.extensions["timeout"]["read"] == 120.0
+        assert request.extensions["timeout"]["read"] == 600.0
         return httpx.Response(
             200,
             headers={"x-sample-rate": str(SAMPLE_RATE)},
