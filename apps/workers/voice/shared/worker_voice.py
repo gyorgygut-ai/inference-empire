@@ -574,14 +574,14 @@ def build_app(
                 str(error),
             )
             quiet_turn_audio.pop(session_id, None)
-            WebRTCError(f"{error.stage} failed")
+            raise WebRTCError(f"{error.stage} failed")
             return
         except Exception:
             logger.exception(
                 "[voice-trace] trace_id=%s event=turn.failed stage=tts reason=speech synthesis failed",
                 trace_id,
             )
-            WebRTCError("tts failed")
+            raise WebRTCError("tts failed")
             return
         finally:
             if "stop_stream" in locals():
