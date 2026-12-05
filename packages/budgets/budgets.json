@@ -27,8 +27,8 @@
         "health_path": "/health",
         "fixture": "./fixtures/message.wav",
         "percentile": 50,
-        "acceptable": 1115,
-        "awesome": 750
+        "acceptable": 500,
+        "awesome": 400
       }
     },
     "face-value": {

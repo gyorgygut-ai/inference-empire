@@ -35,7 +35,7 @@ export const options = {
   summaryTrendStats: [percentile],
   thresholds: {
     checks: ['rate==1'],
-    voice_first_audio_latency: [`${percentile}<${budget.acceptable}`],
+    voice_first_audio_latency: [`${percentile}<${budget.acceptable}`, `${percentile}<${budget.awesome}`],
   },
 }
 
