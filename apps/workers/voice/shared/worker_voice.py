@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import numpy as np
 from dist.contract_voice import ClientSecretInput, ClientSecretOutput, RealtimeSession
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastrtc.utils import current_channel
 from starlette.middleware.cors import CORSMiddleware
 
 from shared.inference_client import TRACE_ID, InferenceClient
@@ -61,6 +62,12 @@ VOICE_RESPONSE_INSTRUCTIONS = (
 SYSTEM_MESSAGE = VOICE_RESPONSE_INSTRUCTIONS
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
+
+
+def emit_turn_error(stage: str) -> None:
+    channel = current_channel.get()
+    if channel is not None:
+        channel.send(json.dumps({"type": "error", "message": f"{stage} failed"}))
 
 
 @dataclass(frozen=True)
@@ -281,7 +288,6 @@ def build_app(
         AlgoOptions,
         ReplyOnPause,
         Stream,
-        WebRTCError,
         get_cloudflare_turn_credentials,
         get_cloudflare_turn_credentials_async,
         get_current_context,
@@ -574,14 +580,14 @@ def build_app(
                 str(error),
             )
             quiet_turn_audio.pop(session_id, None)
-            raise WebRTCError(f"{error.stage} failed")
+            emit_turn_error(error.stage)
             return
         except Exception:
             logger.exception(
                 "[voice-trace] trace_id=%s event=turn.failed stage=tts reason=speech synthesis failed",
                 trace_id,
             )
-            raise WebRTCError("tts failed")
+            emit_turn_error("tts")
             return
         finally:
             if "stop_stream" in locals():
