@@ -54,7 +54,7 @@ NextJS app for realtime voice chat.
 - The temporary TURN credentials are browser-visible by design; `SECRET_HUGGINGFACE_TOKEN` and permanent credentials remain server-side
 - Worker handles WebRTC and routes completed turns to configured STT -> LLM -> TTS endpoints
 - Inference endpoint URLs and credentials stay server-side
-- Text, image, and tool input are unsupported; interruption and session updates are unsupported
+- Text, image, and tool input are unsupported; session updates are unsupported; interruption is handled server-side by the voice worker
 
 **Outcome**:
 - Browser connects directly to the worker

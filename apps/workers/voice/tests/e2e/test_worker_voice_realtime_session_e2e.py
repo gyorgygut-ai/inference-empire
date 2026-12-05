@@ -125,10 +125,22 @@ def test_e6_interruption_stops_reply_and_answers_new_turn():
     assert not result["channel_errors"]
     injected = result["second_injected_at"]
     assert injected is not None, "interrupting utterance was never injected"
-    audible = [(t, _frame_rms(arr)) for t, arr in result["timeline"]]
-    before = [t for t, rms in audible if t < injected and rms > 160]
-    after = [t for t, rms in audible if t > injected and rms > 160]
-    assert before, "first utterance produced no audible reply"
+    audible = [t for t, arr in result["timeline"] if _frame_rms(arr) > 160]
+    assert [t for t in audible if t < injected], "first utterance produced no audible reply"
+    after = [t for t in audible if t > injected]
     assert after, "no audible reply after the interrupting utterance"
-    gap = after[0] - injected
-    assert gap >= 0.3, f"reply was not interrupted; audio resumed {gap:.3f}s after interruption"
+
+    clusters: list[list[float]] = []
+    for timestamp in after:
+        if not clusters or timestamp - clusters[-1][-1] > 0.5:
+            clusters.append([timestamp])
+        else:
+            clusters[-1].append(timestamp)
+
+    assert len(clusters) >= 2, "reply never stopped after the interrupting utterance"
+    stop = clusters[0][-1]
+    # Budget covers VAD chunking (0.6 s) plus client-side playout/network buffering;
+    # letting the first reply finish naturally would leave >3 s of audio after onset.
+    assert stop - injected <= 2.0, (
+        f"reply kept playing {stop - injected:.3f}s after speech onset"
+    )

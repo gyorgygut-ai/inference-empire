@@ -269,11 +269,16 @@ def test_session_tokens_expire(monkeypatch):
 
 
 def process_turn(app, session_id: str, samples: np.ndarray, channel: StubDataChannel):
+    handler = app.state.stream.event_handler
+
     async def run():
         context_token = current_context.set(Context(webrtc_id=session_id))
         channel_token = current_channel.set(channel)
         try:
-            return [item async for item in app.state.turn_handler((SAMPLE_RATE, samples))]
+            return [
+                item
+                async for item in app.state.turn_handler((SAMPLE_RATE, samples), handler)
+            ]
         finally:
             await asyncio.sleep(0.01)
             current_channel.reset(channel_token)
@@ -285,6 +290,7 @@ def process_turn(app, session_id: str, samples: np.ndarray, channel: StubDataCha
 def test_build_app_handler_audio_history_failure_and_cleanup(worker):
     _, app, inference = worker
     handler = app.state.stream.event_handler
+    assert type(handler).__name__ == "InterruptOnSpeechHandler"
     assert handler.can_interrupt is True
     assert handler.algo_options.started_talking_threshold == 0.2
     assert handler.algo_options.speech_threshold == 0.1
@@ -353,6 +359,114 @@ def test_handler_interrupts_active_reply_when_user_speaks(worker, monkeypatch):
     assert handler.event.is_set()
 
 
+def test_speech_onset_bumps_epoch_and_clears_queue(worker, monkeypatch):
+    _, app, _ = worker
+    handler = app.state.stream.event_handler
+    cleared: list[bool] = []
+    handler._clear_queue = lambda: cleared.append(True)
+    handler.generator = iter([(SAMPLE_RATE, np.zeros((1, 2), dtype=np.int16))])
+    handler.state.responding = True
+    epoch = handler.turn_epoch
+
+    def force_onset(audio, state):
+        handler.state.started_talking = True
+
+    monkeypatch.setattr(handler, "process_audio", force_onset)
+    handler.receive((SAMPLE_RATE, np.full(16, 5_000, dtype=np.int16)))
+
+    assert handler.turn_epoch == epoch + 1
+    assert cleared == [True]
+    assert handler.generator is not None
+    assert not handler.event.is_set()
+
+
+def test_speech_onset_clears_queue_during_playback_tail(worker, monkeypatch):
+    _, app, _ = worker
+    handler = app.state.stream.event_handler
+    cleared: list[bool] = []
+    handler._clear_queue = lambda: cleared.append(True)
+    handler.generator = None
+    handler.state.responding = False
+
+    def force_onset(audio, state):
+        handler.state.started_talking = True
+
+    monkeypatch.setattr(handler, "process_audio", force_onset)
+    handler.receive((SAMPLE_RATE, np.full(16, 5_000, dtype=np.int16)))
+
+    assert cleared == [True]
+
+
+def test_speech_onset_does_not_interrupt_when_disabled(worker, monkeypatch):
+    _, app, _ = worker
+    handler = app.state.stream.event_handler
+    cleared: list[bool] = []
+    handler._clear_queue = lambda: cleared.append(True)
+    handler.can_interrupt = False
+    epoch = handler.turn_epoch
+
+    def force_onset(audio, state):
+        handler.state.started_talking = True
+
+    monkeypatch.setattr(handler, "process_audio", force_onset)
+    handler.receive((SAMPLE_RATE, np.full(16, 5_000, dtype=np.int16)))
+
+    assert handler.turn_epoch == epoch
+    assert cleared == []
+
+
+def test_reset_preserves_interrupted_utterance(worker):
+    _, app, _ = worker
+    handler = app.state.stream.event_handler
+    utterance = np.full(480, 5_000, dtype=np.int16)
+    handler.state.stream = utterance
+    handler.state.sampling_rate = SAMPLE_RATE
+    handler._interrupted = True
+
+    handler.reset()
+
+    np.testing.assert_array_equal(handler.state.stream, utterance)
+    assert handler.state.sampling_rate == SAMPLE_RATE
+    assert handler.state.started_talking is True
+    assert handler._interrupted is False
+
+    handler.reset()
+
+    assert handler.state.stream is None
+
+
+def test_turn_stops_producing_audio_when_interrupted(worker):
+    _, app, inference = worker
+    handler = app.state.stream.event_handler
+    inference.stream_started.clear()
+    inference.stream_finished.clear()
+    inference.release_stream.clear()
+    samples = np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16)
+
+    async def run():
+        context_token = current_context.set(Context(webrtc_id="interrupt-session"))
+        channel_token = current_channel.set(StubDataChannel())
+        try:
+            generator = app.state.turn_handler((SAMPLE_RATE, samples), handler)
+            rate, audio = await anext(generator)
+            assert rate == SAMPLE_RATE
+            assert audio.shape == (1, 2)
+            handler.turn_epoch += 1
+            inference.release_stream.set()
+            remaining = [chunk async for chunk in generator]
+            assert remaining == []
+        finally:
+            inference.release_stream.set()
+            current_channel.reset(channel_token)
+            current_context.reset(context_token)
+
+    asyncio.run(run())
+    assert handler._interrupted is True
+    assert app.state.histories.get("interrupt-session") == [
+        {"role": "system", "content": SYSTEM_MESSAGE}
+    ]
+
+
 def test_handler_emits_audio_before_tts_generation_finishes(worker):
     _, app, inference = worker
     samples = np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16)
@@ -365,15 +479,17 @@ def test_handler_emits_audio_before_tts_generation_finishes(worker):
         channel = StubDataChannel()
         channel_token = current_channel.set(channel)
         try:
-            handler = app.state.turn_handler((SAMPLE_RATE, samples))
-            first_rate, first_audio = await anext(handler)
+            generator = app.state.turn_handler(
+                (SAMPLE_RATE, samples), app.state.stream.event_handler
+            )
+            first_rate, first_audio = await anext(generator)
             assert first_rate == SAMPLE_RATE
             assert first_audio.dtype == np.int16
             assert first_audio.shape == (1, 2)
             assert inference.stream_started.is_set()
             assert not inference.stream_finished.is_set()
             inference.release_stream.set()
-            remaining = [chunk async for chunk in handler]
+            remaining = [chunk async for chunk in generator]
             assert len(remaining) == 1
         finally:
             current_channel.reset(channel_token)
@@ -431,8 +547,10 @@ def test_handler_starts_tts_before_llm_stream_finishes(worker, monkeypatch):
     async def run():
         context_token = current_context.set(Context(webrtc_id="llm-tts-stream-session"))
         channel_token = current_channel.set(StubDataChannel())
-        handler = app.state.turn_handler((SAMPLE_RATE, samples))
-        first_frame = asyncio.create_task(anext(handler))
+        generator = app.state.turn_handler(
+            (SAMPLE_RATE, samples), app.state.stream.event_handler
+        )
+        first_frame = asyncio.create_task(anext(generator))
         try:
             await asyncio.wait_for(asyncio.to_thread(llm_started.wait), timeout=1)
             assert await asyncio.wait_for(asyncio.to_thread(tts_started.wait), timeout=1)
@@ -440,11 +558,11 @@ def test_handler_starts_tts_before_llm_stream_finishes(worker, monkeypatch):
             rate, audio = await asyncio.wait_for(first_frame, timeout=1)
             assert rate == SAMPLE_RATE and audio.dtype == np.int16
             release_llm.set()
-            chunks = [frame async for frame in handler]
+            chunks = [frame async for frame in generator]
             assert chunks
         finally:
             release_llm.set()
-            await handler.aclose()
+            await generator.aclose()
             current_channel.reset(channel_token)
             current_context.reset(context_token)
 

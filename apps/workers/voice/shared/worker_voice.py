@@ -326,16 +326,81 @@ def build_app(
     quiet_turn_audio: dict[str, np.ndarray] = {}
     heartbeat = np.zeros((1, SAMPLE_RATE // 10), dtype=np.int16)
 
+    class InterruptOnSpeechHandler(ReplyOnPause):
+        """Stop an in-progress reply when the user starts talking.
+
+        ``ReplyOnPause`` only interrupts on a detected pause. This handler also
+        bumps a per-turn epoch on the speech-onset edge so ``on_turn`` can stop
+        producing audio while the interrupting utterance is still being spoken.
+        """
+
+        def __init__(self, on_turn, *args, **kwargs):
+            self._on_turn = on_turn
+            self.turn_epoch = 0
+            self._interrupted = False
+
+            async def turn(audio):
+                async for item in on_turn(audio, self):
+                    yield item
+
+            super().__init__(turn, *args, **kwargs)
+
+        def copy(self):
+            return InterruptOnSpeechHandler(
+                self._on_turn,
+                startup_fn=self.startup_fn,
+                algo_options=self.algo_options,
+                model_options=self.model_options,
+                can_interrupt=self.can_interrupt,
+                expected_layout=self.expected_layout,
+                output_sample_rate=self.output_sample_rate,
+                output_frame_size=self.output_frame_size,
+                input_sample_rate=self.input_sample_rate,
+                model=self.model,
+                needs_args=self.needs_args,
+            )
+
+        def receive(self, frame):
+            was_talking = self.state.started_talking
+            super().receive(frame)
+            if self.can_interrupt and self.state.started_talking and not was_talking:
+                self.turn_epoch += 1
+                self.clear_queue()
+
+        def reset(self):
+            stream = self.state.stream if self._interrupted else None
+            sampling_rate = self.state.sampling_rate
+            super().reset()
+            if stream is not None:
+                self.state.stream = stream
+                self.state.sampling_rate = sampling_rate
+                self.state.started_talking = True
+            self._interrupted = False
+
     async def wait_with_heartbeat(task: asyncio.Task[Any]):
         while not task.done():
             done, _ = await asyncio.wait({task}, timeout=TURN_HEARTBEAT_SECONDS)
             if not done:
                 yield SAMPLE_RATE, heartbeat
 
-    async def on_turn(audio: tuple[int, np.ndarray]):
+    async def on_turn(audio: tuple[int, np.ndarray], handler: InterruptOnSpeechHandler):
         turn_started = time.monotonic()
         session_id = get_current_context().webrtc_id
         trace_id = session_trace_ids.get(session_id, session_id)
+        turn_epoch = handler.turn_epoch
+
+        def abort_if_interrupted(stage: str) -> bool:
+            if handler.turn_epoch == turn_epoch:
+                return False
+            handler._interrupted = True
+            logger.info(
+                "[voice-trace] trace_id=%s event=turn.interrupted stage=%s session=%s",
+                trace_id,
+                stage,
+                session_id,
+            )
+            return True
+
         logger.info(
             "[voice-trace] trace_id=%s event=turn.audio.received session=%s", trace_id, session_id
         )
@@ -398,6 +463,8 @@ def build_app(
                 session_id,
                 json.dumps(transcript, ensure_ascii=False),
             )
+            if abort_if_interrupted("stt"):
+                return
             audio_queue: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=1)
             stop_stream = threading.Event()
             reply_parts: list[str] = []
@@ -520,8 +587,12 @@ def build_app(
                         audio_queue.get, True, TURN_HEARTBEAT_SECONDS
                     )
                 except queue.Empty:
+                    if abort_if_interrupted("tts"):
+                        return
                     yield SAMPLE_RATE, heartbeat
                     continue
+                if abort_if_interrupted("tts"):
+                    return
                 if item_type == "done":
                     break
                 if item_type == "error":
@@ -609,7 +680,7 @@ def build_app(
             round((time.monotonic() - turn_started) * 1000),
         )
 
-    reply_handler = ReplyOnPause(
+    reply_handler = InterruptOnSpeechHandler(
         on_turn,
         algo_options=AlgoOptions(
             audio_chunk_duration=TURN_AUDIO_CHUNK_DURATION,

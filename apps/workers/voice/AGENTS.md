@@ -70,7 +70,10 @@ Realtime voice worker. Client connects directly over WebRTC.
   - Name each turn-detection constant once in `shared/`.
   - Use `warmup()` only when a real model requires it.
   - Do not add custom VAD classes.
-- **Outcome**: Turn boundaries use a documented, configurable detector.
+  - Interrupt an in-progress reply on the speech-onset edge, not only on the next detected pause.
+  - Clear queued reply audio on onset and stop the reply generator cooperatively; do not close it from the receive thread.
+  - Preserve the interrupting utterance across the interrupted turn so the next reply transcribes all of it.
+- **Outcome**: Turn boundaries use a documented, configurable detector; barge-in stops the reply at speech onset.
 
 **Audio contract**:
 
@@ -174,6 +177,19 @@ Realtime voice worker. Client connects directly over WebRTC.
 - silent input is rejected before STT
 - the call remains usable
 - the next spoken turn returns audible reply audio
+
+### E6 — Barge-in on speech onset
+
+**Setup**
+- `dev-local` ready: voice, STT, router, TTS
+- valid session + call
+- first utterance playing while the second is injected
+
+**Acceptance**
+- the first reply stops within 2 s of the second utterance's onset
+- the reply is not resumed after the interruption
+- a new audible reply answers the interrupting utterance
+- the call stays connected with no data-channel errors
 
 ## DEPLOY
 
