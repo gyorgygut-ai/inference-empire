@@ -208,6 +208,12 @@ def score_iteration(
         "output_file": str(output_path),
     }
     manifest["score_history"].append(entry)
+    best_score = manifest.get("score")
+    if not isinstance(best_score, (int, float)) or score > best_score:
+        manifest["score"] = score
+        manifest["settings"] = entry["settings"]
+        manifest["output_file"] = str(output_path)
+        manifest["model"] = entry["model"]
     manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

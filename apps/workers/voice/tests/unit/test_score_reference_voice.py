@@ -90,3 +90,34 @@ def test_pocket_tts_trial_saves_audio_and_appends_pocket_score(voice_dir, tmp_pa
     assert entry["settings"]["eos_threshold"] is None
     assert entry["settings"]["frames_after_eos"] is None
     assert Path(entry["output_file"]).is_file()
+    assert manifest["score"] == 0.73
+    assert manifest["settings"] == entry["settings"]
+    assert manifest["output_file"] == entry["output_file"]
+    assert manifest["model"] == entry["model"]
+
+
+def test_lower_score_keeps_existing_best(voice_dir, tmp_path, monkeypatch):
+    import tools.score_reference_voice as scorer
+
+    monkeypatch.setattr(
+        scorer, "generate_audio", lambda *_args: np.ones(24_000, dtype=np.float32) * 0.1
+    )
+    monkeypatch.setattr(scorer, "_resample", lambda audio, *_rates: audio)
+    (voice_dir / "manifest.json").write_text(
+        json.dumps({"score": 0.9, "score_history": []}), encoding="utf-8"
+    )
+
+    score = score_iteration(
+        voice_dir,
+        0.3,
+        FakeModel(),
+        FakeVerifier(),
+        FakeTorch,
+        "cpu",
+        tmp_path / "output",
+    )
+
+    manifest = json.loads((voice_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert score == 0.73
+    assert manifest["score"] == 0.9
+    assert len(manifest["score_history"]) == 1

@@ -1,4 +1,5 @@
 {
+  "score": 0.5740795135498047,
   "model": "pocket-tts==4.0.1",
   "settings": {
     "temperature": 0.2,
@@ -7,11 +8,10 @@
     "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
     "model_config": "english",
     "noise_clamp": 0.3,
-    "eos_threshold": -3.0,
+    "eos_threshold": null,
     "frames_after_eos": null
   },
-  "score": 0.5721026659011841,
-  "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-noise-0.30-eos--3.00-frames-auto-english-reference.wav",
+  "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-noise-0.30-eos-default-frames-auto-english-reference.wav",
   "score_history": [
     {
       "benchmark_version": 5,
@@ -400,6 +400,26 @@
       "score": 0.5740795135498047,
       "device": "mps",
       "generation_seconds": 6.48686804198951,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-noise-0.30-eos-default-frames-3-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/peppuccino/reference.wav",
+        "model_config": "english",
+        "noise_clamp": 0.3,
+        "eos_threshold": null,
+        "frames_after_eos": 3
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.5740795135498047,
+      "device": "mps",
+      "generation_seconds": 7.1818732079991605,
       "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/peppuccino-temp-0.20-steps-1-speed-1.00-noise-0.30-eos-default-frames-3-english-reference.wav"
     }
   ]
