@@ -32,7 +32,10 @@
     { "id": "master", "name": "Master", "target": "deploy" },
     { "id": "peppuccino", "name": "Peppuccino", "target": "deploy" },
     { "id": "hedwig", "name": "Hedwig", "target": "deploy" },
-    { "id": "lucian", "name": "Lucian", "target": "deploy" }
+    { "id": "lucian", "name": "Lucian", "target": "deploy" },
+    { "id": "rudolf", "name": "Rudolf", "target": "deploy" },
+    { "id": "mendy", "name": "Mendy", "target": "deploy" },
+    { "id": "rosita", "name": "Rosita", "target": "deploy" }
   ],
   "$defs": {
     "AvailabilityTarget": {

@@ -1,0 +1,16 @@
+{
+  "score": null,
+  "score_history": [],
+  "settings": {
+    "temperature": 0.3,
+    "sampler_decode_steps": 1,
+    "speed": 1.0,
+    "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/alder/reference.wav",
+    "model_config": "english",
+    "noise_clamp": null,
+    "eos_threshold": null,
+    "frames_after_eos": null
+  },
+  "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/alder-temp-0.30-steps-1-speed-1.00-noclamp-eos-default-frames-auto-english-reference.wav",
+  "model": "pocket-tts==4.0.1"
+}

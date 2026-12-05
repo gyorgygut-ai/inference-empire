@@ -186,7 +186,7 @@ Realtime voice worker. Client connects directly over WebRTC.
 - first utterance playing while the second is injected
 
 **Acceptance**
-- the first reply stops within 2 s of the second utterance's onset
+- the first reply stops within 1 s of the second utterance's onset
 - the reply is not resumed after the interruption
 - a new audible reply answers the interrupting utterance
 - the call stays connected with no data-channel errors

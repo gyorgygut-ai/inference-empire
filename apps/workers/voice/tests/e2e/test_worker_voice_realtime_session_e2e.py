@@ -139,8 +139,6 @@ def test_e6_interruption_stops_reply_and_answers_new_turn():
 
     assert len(clusters) >= 2, "reply never stopped after the interrupting utterance"
     stop = clusters[0][-1]
-    # Budget covers VAD chunking (0.6 s) plus client-side playout/network buffering;
-    # letting the first reply finish naturally would leave >3 s of audio after onset.
-    assert stop - injected <= 2.0, (
+    assert stop - injected <= 1.0, (
         f"reply kept playing {stop - injected:.3f}s after speech onset"
     )

@@ -46,11 +46,12 @@ REFERENCE_VOICES_DIR = Path(
         str(Path(__file__).resolve().parents[1] / "references"),
     )
 ).resolve()
-TURN_AUDIO_CHUNK_DURATION = 0.6
+TURN_AUDIO_CHUNK_DURATION = 0.3
 MIN_STT_AUDIO_DURATION_SECONDS = 1.0
 # Seconds of speech in a chunk before the user is considered to have started talking.
-TURN_STARTED_TALKING_THRESHOLD = 0.2
+TURN_STARTED_TALKING_THRESHOLD = 0.1
 TURN_SPEECH_THRESHOLD = 0.1
+TURN_MIN_SPEECH_DURATION_MS = 50
 TURN_HEARTBEAT_SECONDS = 15
 TURN_SILENCE_ERROR_DURATION = 2.0
 TURN_ACTIVE_AUDIO_RMS_THRESHOLD = 0.005
@@ -288,6 +289,7 @@ def build_app(
     from fastrtc import (
         AlgoOptions,
         ReplyOnPause,
+        SileroVadOptions,
         Stream,
         get_cloudflare_turn_credentials,
         get_cloudflare_turn_credentials_async,
@@ -686,6 +688,9 @@ def build_app(
             audio_chunk_duration=TURN_AUDIO_CHUNK_DURATION,
             started_talking_threshold=TURN_STARTED_TALKING_THRESHOLD,
             speech_threshold=TURN_SPEECH_THRESHOLD,
+        ),
+        model_options=SileroVadOptions(
+            min_speech_duration_ms=TURN_MIN_SPEECH_DURATION_MS,
         ),
         can_interrupt=True,
         expected_layout="mono",

@@ -292,7 +292,7 @@ def test_build_app_handler_audio_history_failure_and_cleanup(worker):
     handler = app.state.stream.event_handler
     assert type(handler).__name__ == "InterruptOnSpeechHandler"
     assert handler.can_interrupt is True
-    assert handler.algo_options.started_talking_threshold == 0.2
+    assert handler.algo_options.started_talking_threshold == 0.1
     assert handler.algo_options.speech_threshold == 0.1
     silence = np.zeros(int(SAMPLE_RATE * TURN_AUDIO_CHUNK_DURATION), dtype=np.int16)
     assert handler.determine_pause(silence, SAMPLE_RATE, handler.state.new()) is False
