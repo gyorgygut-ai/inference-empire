@@ -46,7 +46,7 @@ REFERENCE_VOICES_DIR = Path(
         str(Path(__file__).resolve().parents[1] / "references"),
     )
 ).resolve()
-TURN_AUDIO_CHUNK_DURATION = 0.3
+TURN_AUDIO_CHUNK_DURATION = 0.6
 MIN_STT_AUDIO_DURATION_SECONDS = 1.0
 # Seconds of speech in a chunk before the user is considered to have started talking.
 TURN_STARTED_TALKING_THRESHOLD = 0.1

@@ -1,0 +1,137 @@
+{
+  "score": 0.6505175828933716,
+  "score_history": [
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/clown/reference.wav",
+        "model_config": "english",
+        "noise_clamp": null,
+        "eos_threshold": null,
+        "frames_after_eos": null
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.6505175828933716,
+      "device": "mps",
+      "generation_seconds": 6.254970250010956,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/clown-temp-0.20-steps-1-speed-1.00-noclamp-eos-default-frames-auto-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.3,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/clown/reference.wav",
+        "model_config": "english",
+        "noise_clamp": null,
+        "eos_threshold": null,
+        "frames_after_eos": null
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.6446893215179443,
+      "device": "mps",
+      "generation_seconds": 6.074729207990458,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/clown-temp-0.30-steps-1-speed-1.00-noclamp-eos-default-frames-auto-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.4,
+        "sampler_decode_steps": 1,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/clown/reference.wav",
+        "model_config": "english",
+        "noise_clamp": null,
+        "eos_threshold": null,
+        "frames_after_eos": null
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.6461179852485657,
+      "device": "mps",
+      "generation_seconds": 6.0768310420098715,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/clown-temp-0.40-steps-1-speed-1.00-noclamp-eos-default-frames-auto-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.2,
+        "sampler_decode_steps": 2,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/clown/reference.wav",
+        "model_config": "english",
+        "noise_clamp": null,
+        "eos_threshold": null,
+        "frames_after_eos": null
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.6246731877326965,
+      "device": "mps",
+      "generation_seconds": 6.646118000004208,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/clown-temp-0.20-steps-2-speed-1.00-noclamp-eos-default-frames-auto-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.3,
+        "sampler_decode_steps": 2,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/clown/reference.wav",
+        "model_config": "english",
+        "noise_clamp": null,
+        "eos_threshold": null,
+        "frames_after_eos": null
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.6389710307121277,
+      "device": "mps",
+      "generation_seconds": 6.446899333997862,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/clown-temp-0.30-steps-2-speed-1.00-noclamp-eos-default-frames-auto-english-reference.wav"
+    },
+    {
+      "benchmark_version": 5,
+      "generation_seed": 2026,
+      "model": "pocket-tts==4.0.1",
+      "settings": {
+        "temperature": 0.4,
+        "sampler_decode_steps": 2,
+        "speed": 1.0,
+        "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/clown/reference.wav",
+        "model_config": "english",
+        "noise_clamp": null,
+        "eos_threshold": null,
+        "frames_after_eos": null
+      },
+      "benchmark_text": "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small silver box from the kitchen? Wait, did you hear that? A quick knock came from the front door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By sunset, the rain had stopped, and the whole street smelled fresh.",
+      "score": 0.6453479528427124,
+      "device": "mps",
+      "generation_seconds": 6.413030750001781,
+      "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/clown-temp-0.40-steps-2-speed-1.00-noclamp-eos-default-frames-auto-english-reference.wav"
+    }
+  ],
+  "settings": {
+    "temperature": 0.2,
+    "sampler_decode_steps": 1,
+    "speed": 1.0,
+    "reference_audio": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/clown/reference.wav",
+    "model_config": "english",
+    "noise_clamp": null,
+    "eos_threshold": null,
+    "frames_after_eos": null
+  },
+  "output_file": "/Users/gyorgygutai/Projects/personal/inference-empire/apps/workers/voice/references/.artifacts/clown-temp-0.20-steps-1-speed-1.00-noclamp-eos-default-frames-auto-english-reference.wav",
+  "model": "pocket-tts==4.0.1"
+}
