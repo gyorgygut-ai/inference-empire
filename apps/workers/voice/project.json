@@ -185,19 +185,6 @@
         "command": "npm run k6:install && .tools/k6/1.8.3/k6 run apps/workers/voice/tests/performance.js"
       }
     },
-    "test-performance-deploy": {
-      "executor": "dotenvx:run-commands",
-      "cache": false,
-      "dependsOn": ["deploy-beam"],
-      "options": {
-        "cwd": "{workspaceRoot}",
-        "env": {
-          "SUBJECT_UNDER_TEST_URL": "$(npx tsx $NX_WORKSPACE_ROOT/tools/get-beam-url.ts worker-voice)",
-          "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}"
-        },
-        "command": "npm run k6:install && .tools/k6/1.8.3/k6 run apps/workers/voice/tests/performance.js"
-      }
-    },
     "test-e2e-dev": {
       "executor": "dotenvx:run-commands",
       "cache": false,

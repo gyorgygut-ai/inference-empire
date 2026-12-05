@@ -20,7 +20,15 @@ export const options = {
       vus: 1,
       iterations: 5,
       options: {
-        browser: { type: 'chromium' },
+        browser: {
+          type: 'chromium',
+          args: [
+            '--no-sandbox',
+            '--autoplay-policy=no-user-gesture-required',
+            '--use-fake-device-for-media-stream',
+            '--use-fake-ui-for-media-stream',
+          ],
+        },
       },
     },
   },
@@ -72,7 +80,8 @@ export default async function () {
       const peer = new RTCPeerConnection({
         iceServers: secret.rtc_configuration.iceServers,
       })
-      peer.addTrack(input.stream.getAudioTracks()[0], input.stream)
+      const transceiver = peer.addTransceiver('audio', { direction: 'sendrecv' })
+      await transceiver.sender.replaceTrack(input.stream.getAudioTracks()[0])
       const dataChannel = peer.createDataChannel('text')
 
       let endOfSpeechAt
@@ -120,7 +129,7 @@ export default async function () {
         await peer.setLocalDescription(offer)
         if (peer.iceGatheringState !== 'complete') {
           await new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => reject(new Error('ICE gathering timed out')), 15000)
+            const timeout = setTimeout(() => reject(new Error('ICE gathering timed out')), 30000)
             peer.addEventListener('icegatheringstatechange', () => {
               if (peer.iceGatheringState === 'complete') {
                 clearTimeout(timeout)
@@ -132,15 +141,41 @@ export default async function () {
 
         const form = new FormData()
         form.append('sdp', peer.localDescription.sdp)
+        const traceId = crypto.randomUUID()
         const callResponse = await fetch(`${url}${callPath}`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${secret.value}` },
+          headers: {
+            Authorization: `Bearer ${secret.value}`,
+            'X-Voice-Trace-Id': traceId,
+          },
           body: form,
         })
         if (!callResponse.ok) {
           throw new Error(`realtime call returned ${callResponse.status}`)
         }
         await peer.setRemoteDescription({ type: 'answer', sdp: await callResponse.text() })
+        await new Promise((resolve, reject) => {
+          if (peer.connectionState === 'connected') {
+            resolve()
+            return
+          }
+          const connectedTimeout = setTimeout(
+            () => reject(new Error('WebRTC connection timed out before connected')),
+            45000,
+          )
+          const onState = () => {
+            if (peer.connectionState === 'connected') {
+              clearTimeout(connectedTimeout)
+              peer.removeEventListener('connectionstatechange', onState)
+              resolve()
+            } else if (peer.connectionState === 'failed' || peer.connectionState === 'closed') {
+              clearTimeout(connectedTimeout)
+              peer.removeEventListener('connectionstatechange', onState)
+              reject(new Error(`WebRTC connection entered ${peer.connectionState}`))
+            }
+          }
+          peer.addEventListener('connectionstatechange', onState)
+        })
 
         source.onended = () => {
           endOfSpeechAt = performance.now()
