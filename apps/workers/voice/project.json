@@ -198,6 +198,22 @@
         "command": "npm run k6:install && .tools/k6/1.8.3/k6 run apps/workers/voice/tests/performance.js"
       }
     },
+    "test-e2e-dev": {
+      "executor": "dotenvx:run-commands",
+      "cache": false,
+      "dependsOn": [
+        { "projects": ["worker-voice"], "target": "dev-local", "waitFor": "ready" }
+      ],
+      "options": {
+        "cwd": "{projectRoot}",
+        "env": {
+          "WORKER_URL": "http://127.0.0.1:${DEV_VOICE_WORKER_PORT}",
+          "VOICE_WORKER_AUTH_TOKEN": "${SECRET_VOICE_WORKER_AUTH_TOKEN}"
+        },
+        "command": "uv run --locked pytest",
+        "args": "tests/e2e"
+      }
+    },
     "prebuild": {
       "executor": "nx:noop",
       "cache": true,

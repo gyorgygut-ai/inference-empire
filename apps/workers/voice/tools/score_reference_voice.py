@@ -73,7 +73,7 @@ def generate_audio(
     frames_after_eos: int | None = None,
 ) -> Any:
     import numpy as np
-    import soundfile
+    soundfile = importlib.import_module("soundfile")
 
     samples, sample_rate = soundfile.read(reference_path, dtype="float32", always_2d=True)
     if samples.size == 0 or not np.isfinite(samples).all():
@@ -132,7 +132,7 @@ def score_iteration(
     frames_after_eos: int | None = None,
 ) -> float:
     import numpy as np
-    import soundfile
+    soundfile = importlib.import_module("soundfile")
 
     voice_dir = voice_dir.expanduser().resolve(strict=True)
     reference = (reference_path or voice_dir / "reference.wav").expanduser().resolve(strict=True)

@@ -395,15 +395,16 @@ export const fastRtcAdapter: RealtimeAdapter = {
       if (
         typeof message !== "object" ||
         message === null ||
-        !("data" in message) ||
-        !("type" in message)
+        !("type" in message) ||
+        (!("data" in message) && !("message" in message))
       ) {
         return
       }
 
       if (message.type === "error") {
         trace(traceId, "rtc.data-channel.worker-error", { payloadValue: "redacted" })
-        const error = typeof message.data === "string" ? message.data : "Voice worker error"
+        const detail = "data" in message ? message.data : message.message
+        const error = typeof detail === "string" ? detail : "Voice worker error"
         events.emit("error", { error: new Error(error) })
       } else if (message.type === "log" && message.data === "response_starting") {
         trace(traceId, "client.mode", { mode: "thinking" })

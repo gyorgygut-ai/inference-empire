@@ -339,6 +339,7 @@ def build_app(
         turn_started = time.monotonic()
         session_id = get_current_context().webrtc_id
         trace_id = session_trace_ids.get(session_id, session_id)
+        logger.info("[voice-trace] trace_id=%s event=turn.audio.received session=%s", trace_id, session_id)
         sample_rate, samples = audio
         lock = histories.lock(session_id)
         voice_config = await asyncio.to_thread(
@@ -557,6 +558,7 @@ def build_app(
                 histories.append(session_id, transcript, reply, system_message)
         except TurnError as error:
             logger.warning("[voice-trace] trace_id=%s event=turn.failed stage=%s reason=%s", trace_id, error.stage, str(error))
+            quiet_turn_audio.pop(session_id, None)
             WebRTCError(f"{error.stage} failed")
             return
         except Exception:
