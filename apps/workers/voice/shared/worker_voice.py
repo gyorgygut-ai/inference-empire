@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hmac
 import io
 import json
@@ -47,8 +48,8 @@ REFERENCE_VOICES_DIR = Path(
 ).resolve()
 TURN_AUDIO_CHUNK_DURATION = 0.6
 MIN_STT_AUDIO_DURATION_SECONDS = 1.0
-# Let silence reach on_turn so the existing audio validator can emit its error.
-TURN_STARTED_TALKING_THRESHOLD = -0.001
+# Seconds of speech in a chunk before the user is considered to have started talking.
+TURN_STARTED_TALKING_THRESHOLD = 0.2
 TURN_SPEECH_THRESHOLD = 0.1
 TURN_HEARTBEAT_SECONDS = 15
 TURN_SILENCE_ERROR_DURATION = 2.0
@@ -364,213 +365,215 @@ def build_app(
                     quiet_turn_audio.pop(session_id, None)
                     raise TurnError("stt", "input audio is silent")
                 quiet_turn_audio.pop(session_id, None)
+                history_snapshot = histories.get(session_id, system_message)
 
-                logger.info(
-                    "[voice-trace] trace_id=%s event=turn.audio.accepted session=%s sample_rate=%d samples=%d rms=%.6f",
-                    trace_id,
-                    session_id,
-                    sample_rate,
-                    samples.size,
-                    input_rms,
-                )
+            logger.info(
+                "[voice-trace] trace_id=%s event=turn.audio.accepted session=%s sample_rate=%d samples=%d rms=%.6f",
+                trace_id,
+                session_id,
+                sample_rate,
+                samples.size,
+                input_rms,
+            )
 
-                def transcribe_traced() -> str:
+            def transcribe_traced() -> str:
+                worker_trace_token = TRACE_ID.set(trace_id)
+                try:
+                    return transcribe_turn(samples, sample_rate, client)
+                finally:
+                    TRACE_ID.reset(worker_trace_token)
+
+            turn_task = asyncio.create_task(asyncio.to_thread(transcribe_traced))
+            logger.info(
+                "[voice-trace] trace_id=%s event=turn.stage.started stage=stt session=%s",
+                trace_id,
+                session_id,
+            )
+            async for frame in wait_with_heartbeat(turn_task):
+                yield frame
+            transcript = await turn_task
+            logger.info(
+                "[voice-trace] trace_id=%s event=turn.stage.completed stage=stt session=%s transcript=%s",
+                trace_id,
+                session_id,
+                json.dumps(transcript, ensure_ascii=False),
+            )
+            audio_queue: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=1)
+            stop_stream = threading.Event()
+            reply_parts: list[str] = []
+
+            def send_stream_item(item: tuple[str, Any]) -> bool:
+                while not stop_stream.is_set():
+                    try:
+                        audio_queue.put(item, timeout=0.1)
+                        return True
+                    except queue.Full:
+                        continue
+                return False
+
+            def transcribe_reply_text() -> None:
+                text_queue: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=8)
+
+                def produce_text() -> None:
                     worker_trace_token = TRACE_ID.set(trace_id)
                     try:
-                        return transcribe_turn(samples, sample_rate, client)
+                        messages = [
+                            *history_snapshot,
+                            {"role": "user", "content": transcript},
+                        ]
+                        for text in client.stream_complete(messages):
+                            if not isinstance(text, str) or not text:
+                                continue
+                            while not stop_stream.is_set():
+                                try:
+                                    text_queue.put(("text", text), timeout=0.1)
+                                    break
+                                except queue.Full:
+                                    continue
+                    except Exception as error:
+                        while not stop_stream.is_set():
+                            try:
+                                text_queue.put(("error", error), timeout=0.1)
+                                break
+                            except queue.Full:
+                                continue
                     finally:
+                        while not stop_stream.is_set():
+                            try:
+                                text_queue.put(("done", None), timeout=0.1)
+                                break
+                            except queue.Full:
+                                continue
                         TRACE_ID.reset(worker_trace_token)
 
-                turn_task = asyncio.create_task(asyncio.to_thread(transcribe_traced))
+                llm_thread = threading.Thread(target=produce_text, daemon=True)
                 logger.info(
-                    "[voice-trace] trace_id=%s event=turn.stage.started stage=stt session=%s",
+                    "[voice-trace] trace_id=%s event=turn.stage.started stage=llm session=%s history_messages=%d input=%s",
                     trace_id,
                     session_id,
-                )
-                async for frame in wait_with_heartbeat(turn_task):
-                    yield frame
-                transcript = await turn_task
-                logger.info(
-                    "[voice-trace] trace_id=%s event=turn.stage.completed stage=stt session=%s transcript=%s",
-                    trace_id,
-                    session_id,
+                    len(history_snapshot),
                     json.dumps(transcript, ensure_ascii=False),
                 )
-                audio_queue: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=1)
-                stop_stream = threading.Event()
-                reply_parts: list[str] = []
-
-                def send_stream_item(item: tuple[str, Any]) -> bool:
-                    while not stop_stream.is_set():
-                        try:
-                            audio_queue.put(item, timeout=0.1)
-                            return True
-                        except queue.Full:
-                            continue
-                    return False
-
-                def transcribe_reply_text() -> None:
-                    text_queue: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=8)
-
-                    def produce_text() -> None:
-                        worker_trace_token = TRACE_ID.set(trace_id)
-                        try:
-                            messages = [
-                                *histories.get(session_id, system_message),
-                                {"role": "user", "content": transcript},
-                            ]
-                            for text in client.stream_complete(messages):
-                                if not isinstance(text, str) or not text:
-                                    continue
-                                while not stop_stream.is_set():
-                                    try:
-                                        text_queue.put(("text", text), timeout=0.1)
-                                        break
-                                    except queue.Full:
-                                        continue
-                        except Exception as error:
-                            while not stop_stream.is_set():
-                                try:
-                                    text_queue.put(("error", error), timeout=0.1)
-                                    break
-                                except queue.Full:
-                                    continue
-                        finally:
-                            while not stop_stream.is_set():
-                                try:
-                                    text_queue.put(("done", None), timeout=0.1)
-                                    break
-                                except queue.Full:
-                                    continue
-                            TRACE_ID.reset(worker_trace_token)
-
-                    llm_thread = threading.Thread(target=produce_text, daemon=True)
-                    logger.info(
-                        "[voice-trace] trace_id=%s event=turn.stage.started stage=llm session=%s history_messages=%d input=%s",
-                        trace_id,
-                        session_id,
-                        len(histories.get(session_id, system_message)),
-                        json.dumps(transcript, ensure_ascii=False),
-                    )
-                    llm_thread.start()
-                    pending = ""
-                    try:
-                        while True:
-                            item_type, item = text_queue.get()
-                            if item_type == "error":
-                                raise TurnError("llm", "streaming completion failed") from item
-                            if item_type == "text":
-                                reply_parts.append(item)
-                                pending += item
-                                while match := re.search(r"[.!?](?:[ \t\n]|$)", pending):
-                                    segment = pending[: match.end()].strip()
-                                    pending = pending[match.end() :].lstrip()
-                                    if segment:
-                                        for chunk in client.stream_speak(
-                                            segment,
-                                            voice_name,
-                                            voice_config.reference_audio,
-                                        ):
-                                            if not send_stream_item(("chunk", chunk)):
-                                                return
-                            else:
-                                if pending.strip():
+                llm_thread.start()
+                pending = ""
+                try:
+                    while True:
+                        item_type, item = text_queue.get()
+                        if item_type == "error":
+                            raise TurnError("llm", "streaming completion failed") from item
+                        if item_type == "text":
+                            reply_parts.append(item)
+                            pending += item
+                            while match := re.search(r"[.!?](?:[ \t\n]|$)", pending):
+                                segment = pending[: match.end()].strip()
+                                pending = pending[match.end() :].lstrip()
+                                if segment:
                                     for chunk in client.stream_speak(
-                                        pending.strip(),
+                                        segment,
                                         voice_name,
                                         voice_config.reference_audio,
                                     ):
                                         if not send_stream_item(("chunk", chunk)):
                                             return
-                                break
-                        if not "".join(reply_parts).strip():
-                            raise TurnError("llm", "completion returned an empty reply")
-                    finally:
-                        llm_thread.join(timeout=1)
+                        else:
+                            if pending.strip():
+                                for chunk in client.stream_speak(
+                                    pending.strip(),
+                                    voice_name,
+                                    voice_config.reference_audio,
+                                ):
+                                    if not send_stream_item(("chunk", chunk)):
+                                        return
+                            break
+                    if not "".join(reply_parts).strip():
+                        raise TurnError("llm", "completion returned an empty reply")
+                finally:
+                    llm_thread.join(timeout=1)
 
-                def produce_audio() -> None:
-                    worker_trace_token = TRACE_ID.set(trace_id)
-                    try:
-                        transcribe_reply_text()
-                    except TurnError as error:
-                        send_stream_item(("error", error))
-                    except Exception:
-                        send_stream_item(("error", TurnError("tts", "speech synthesis failed")))
-                        logger.exception("realtime turn producer failed stage=tts")
-                    finally:
-                        send_stream_item(("done", None))
-                        TRACE_ID.reset(worker_trace_token)
+            def produce_audio() -> None:
+                worker_trace_token = TRACE_ID.set(trace_id)
+                try:
+                    transcribe_reply_text()
+                except TurnError as error:
+                    send_stream_item(("error", error))
+                except Exception:
+                    send_stream_item(("error", TurnError("tts", "speech synthesis failed")))
+                    logger.exception("realtime turn producer failed stage=tts")
+                finally:
+                    send_stream_item(("done", None))
+                    TRACE_ID.reset(worker_trace_token)
 
-                producer_task = asyncio.create_task(asyncio.to_thread(produce_audio))
-                logger.info(
-                    "[voice-trace] trace_id=%s event=turn.response-pipeline.started session=%s elapsed_ms=%d",
-                    trace_id,
-                    session_id,
-                    round((time.monotonic() - turn_started) * 1000),
-                )
-                total_square_sum = 0.0
-                total_samples = 0
-                audio_chunks = 0
-                audible = False
-                while True:
-                    try:
-                        item_type, chunk = await asyncio.to_thread(
-                            audio_queue.get, True, TURN_HEARTBEAT_SECONDS
-                        )
-                    except queue.Empty:
-                        yield SAMPLE_RATE, heartbeat
-                        continue
-                    if item_type == "done":
-                        break
-                    if item_type == "error":
-                        if isinstance(chunk, TurnError):
-                            raise chunk
-                        if isinstance(chunk, Exception):
-                            raise chunk
-                        raise RuntimeError("TTS stream failed")
-                    chunk_samples = np.asarray(chunk)
-                    if (
-                        chunk_samples.dtype != np.int16
-                        or chunk_samples.ndim != 1
-                        or chunk_samples.size == 0
-                    ):
-                        raise ValueError("TTS stream returned invalid audio chunk")
-                    if not np.isfinite(chunk_samples).all():
-                        raise ValueError("TTS stream returned non-finite audio")
-                    if float(np.max(np.abs(chunk_samples.astype(np.float32)))) < 32:
-                        continue
-                    audible = True
-                    total_square_sum += float(np.sum(np.square(chunk_samples.astype(np.float64))))
-                    total_samples += chunk_samples.size
-                    audio_chunks += 1
-                    if audio_chunks == 1:
-                        logger.info(
-                            "[voice-trace] trace_id=%s event=turn.audio.first-chunk session=%s samples=%d peak=%d",
-                            trace_id,
-                            session_id,
-                            chunk_samples.size,
-                            int(np.max(np.abs(chunk_samples.astype(np.int32)))),
-                        )
-                    yield SAMPLE_RATE, chunk_samples.reshape(1, -1)
-                await producer_task
-                logger.info(
-                    "[voice-trace] trace_id=%s event=turn.response-pipeline.finished session=%s elapsed_ms=%d response=%s",
-                    trace_id,
-                    session_id,
-                    round((time.monotonic() - turn_started) * 1000),
-                    json.dumps("".join(reply_parts).strip(), ensure_ascii=False),
-                )
-                if not audible:
-                    raise TurnError("tts", "speech synthesis returned empty or silent audio")
-                logger.info(
-                    "[voice-trace] trace_id=%s event=turn.audio.completed sample_rate=%d samples=%d output_rms=%.6f elapsed_ms=%d",
-                    trace_id,
-                    SAMPLE_RATE,
-                    total_samples,
-                    float(np.sqrt(total_square_sum / total_samples)) if total_samples else 0.0,
-                    round((time.monotonic() - turn_started) * 1000),
-                )
-                reply = "".join(reply_parts).strip()
+            producer_task = asyncio.create_task(asyncio.to_thread(produce_audio))
+            logger.info(
+                "[voice-trace] trace_id=%s event=turn.response-pipeline.started session=%s elapsed_ms=%d",
+                trace_id,
+                session_id,
+                round((time.monotonic() - turn_started) * 1000),
+            )
+            total_square_sum = 0.0
+            total_samples = 0
+            audio_chunks = 0
+            audible = False
+            while True:
+                try:
+                    item_type, chunk = await asyncio.to_thread(
+                        audio_queue.get, True, TURN_HEARTBEAT_SECONDS
+                    )
+                except queue.Empty:
+                    yield SAMPLE_RATE, heartbeat
+                    continue
+                if item_type == "done":
+                    break
+                if item_type == "error":
+                    if isinstance(chunk, TurnError):
+                        raise chunk
+                    if isinstance(chunk, Exception):
+                        raise chunk
+                    raise RuntimeError("TTS stream failed")
+                chunk_samples = np.asarray(chunk)
+                if (
+                    chunk_samples.dtype != np.int16
+                    or chunk_samples.ndim != 1
+                    or chunk_samples.size == 0
+                ):
+                    raise ValueError("TTS stream returned invalid audio chunk")
+                if not np.isfinite(chunk_samples).all():
+                    raise ValueError("TTS stream returned non-finite audio")
+                if float(np.max(np.abs(chunk_samples.astype(np.float32)))) < 32:
+                    continue
+                audible = True
+                total_square_sum += float(np.sum(np.square(chunk_samples.astype(np.float64))))
+                total_samples += chunk_samples.size
+                audio_chunks += 1
+                if audio_chunks == 1:
+                    logger.info(
+                        "[voice-trace] trace_id=%s event=turn.audio.first-chunk session=%s samples=%d peak=%d",
+                        trace_id,
+                        session_id,
+                        chunk_samples.size,
+                        int(np.max(np.abs(chunk_samples.astype(np.int32)))),
+                    )
+                yield SAMPLE_RATE, chunk_samples.reshape(1, -1)
+            await producer_task
+            logger.info(
+                "[voice-trace] trace_id=%s event=turn.response-pipeline.finished session=%s elapsed_ms=%d response=%s",
+                trace_id,
+                session_id,
+                round((time.monotonic() - turn_started) * 1000),
+                json.dumps("".join(reply_parts).strip(), ensure_ascii=False),
+            )
+            if not audible:
+                raise TurnError("tts", "speech synthesis returned empty or silent audio")
+            logger.info(
+                "[voice-trace] trace_id=%s event=turn.audio.completed sample_rate=%d samples=%d output_rms=%.6f elapsed_ms=%d",
+                trace_id,
+                SAMPLE_RATE,
+                total_samples,
+                float(np.sqrt(total_square_sum / total_samples)) if total_samples else 0.0,
+                round((time.monotonic() - turn_started) * 1000),
+            )
+            reply = "".join(reply_parts).strip()
+            async with lock:
                 histories.append(session_id, transcript, reply, system_message)
         except TurnError as error:
             logger.warning(
@@ -592,6 +595,11 @@ def build_app(
         finally:
             if "stop_stream" in locals():
                 stop_stream.set()
+            producer = locals().get("producer_task")
+            if producer is not None:
+                producer.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await producer
         logger.info(
             "[voice-trace] trace_id=%s event=turn.completed transcript=%s response=%s output_rms=%.6f elapsed_ms=%d",
             trace_id,
@@ -608,7 +616,7 @@ def build_app(
             started_talking_threshold=TURN_STARTED_TALKING_THRESHOLD,
             speech_threshold=TURN_SPEECH_THRESHOLD,
         ),
-        can_interrupt=False,
+        can_interrupt=True,
         expected_layout="mono",
         input_sample_rate=SAMPLE_RATE,
         output_sample_rate=SAMPLE_RATE,

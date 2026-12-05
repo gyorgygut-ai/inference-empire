@@ -5,7 +5,13 @@ import httpx
 import numpy as np
 import pytest
 from fastapi import HTTPException
-from webrtc_client import create_silent_audio, establish_call, execute_turn, initiate_session
+from webrtc_client import (
+    create_silent_audio,
+    establish_call,
+    execute_interrupted_turn,
+    execute_turn,
+    initiate_session,
+)
 
 SAMPLE_RATE = 24_000
 
@@ -98,3 +104,31 @@ def test_e5_silent_turn_error_recovery():
     rms, duration = _audio_metrics(result["audio_reply"])
     assert rms > 160, f"output_rms {rms} not > 160"
     assert duration > 0.5, f"duration {duration}s not > 0.5s"
+
+
+def _frame_rms(frame: np.ndarray) -> float:
+    flat = frame.astype(np.float32).reshape(-1)
+    return float(np.sqrt(np.mean(flat**2))) if flat.size else 0.0
+
+
+def test_e6_interruption_stops_reply_and_answers_new_turn():
+    """E6 — Interruption yields the turn to the user"""
+    trusted = os.environ["VOICE_WORKER_AUTH_TOKEN"]
+    session = asyncio.run(initiate_session(trusted))
+    audio = _load_happy_audio()
+
+    result = asyncio.run(
+        execute_interrupted_turn(session["value"], session["rtc_configuration"], audio, audio)
+    )
+
+    assert result["connected"] is True
+    assert not result["channel_errors"]
+    injected = result["second_injected_at"]
+    assert injected is not None, "interrupting utterance was never injected"
+    audible = [(t, _frame_rms(arr)) for t, arr in result["timeline"]]
+    before = [t for t, rms in audible if t < injected and rms > 160]
+    after = [t for t, rms in audible if t > injected and rms > 160]
+    assert before, "first utterance produced no audible reply"
+    assert after, "no audible reply after the interrupting utterance"
+    gap = after[0] - injected
+    assert gap >= 0.3, f"reply was not interrupted; audio resumed {gap:.3f}s after interruption"

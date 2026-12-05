@@ -285,9 +285,11 @@ def process_turn(app, session_id: str, samples: np.ndarray, channel: StubDataCha
 def test_build_app_handler_audio_history_failure_and_cleanup(worker):
     _, app, inference = worker
     handler = app.state.stream.event_handler
-    assert handler.can_interrupt is False
+    assert handler.can_interrupt is True
+    assert handler.algo_options.started_talking_threshold == 0.2
+    assert handler.algo_options.speech_threshold == 0.1
     silence = np.zeros(int(SAMPLE_RATE * TURN_AUDIO_CHUNK_DURATION), dtype=np.int16)
-    assert handler.determine_pause(silence, SAMPLE_RATE, handler.state.new())
+    assert handler.determine_pause(silence, SAMPLE_RATE, handler.state.new()) is False
     samples = np.full(SAMPLE_RATE // 2, 5_000, dtype=np.int16)
     channel = StubDataChannel()
 
@@ -318,6 +320,37 @@ def test_build_app_handler_audio_history_failure_and_cleanup(worker):
 
     app.state.stream.clean_up("session-a")
     assert app.state.histories.get("session-a") == [{"role": "system", "content": SYSTEM_MESSAGE}]
+
+
+def test_handler_interrupts_active_reply_when_user_speaks(worker, monkeypatch):
+    _, app, _ = worker
+    handler = app.state.stream.event_handler
+
+    interrupted = {"closed": False}
+
+    def active_reply():
+        try:
+            while True:
+                yield SAMPLE_RATE, np.zeros((1, 2), dtype=np.int16)
+        finally:
+            interrupted["closed"] = True
+
+    handler.generator = active_reply()
+    next(handler.generator)
+    handler.is_async = False
+    handler._clear_queue = lambda: None
+    handler.state.responding = True
+    handler.state.started_talking = True
+
+    def force_pause(audio, state):
+        handler.state.pause_detected = True
+
+    monkeypatch.setattr(handler, "process_audio", force_pause)
+    handler.receive((SAMPLE_RATE, np.full(16, 5_000, dtype=np.int16)))
+
+    assert interrupted["closed"] is True
+    assert handler.generator is None
+    assert handler.event.is_set()
 
 
 def test_handler_emits_audio_before_tts_generation_finishes(worker):
