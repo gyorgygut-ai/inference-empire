@@ -99,11 +99,7 @@ class SessionTokens:
     def create(self, voice: str = DEFAULT_VOICE) -> tuple[str, int]:
         now = time.time()
         expires_at = int(now) + self.ttl_seconds
-        self._tokens = {
-            token: entry
-            for token, entry in self._tokens.items()
-            if entry[0] > now
-        }
+        self._tokens = {token: entry for token, entry in self._tokens.items() if entry[0] > now}
         token = secrets.token_urlsafe(32)
         self._tokens[token] = (float(expires_at), voice)
         return token, expires_at
@@ -136,9 +132,7 @@ class SessionHistories:
         system_message: str = SYSTEM_MESSAGE,
     ) -> list[dict[str, str]]:
         return list(
-            self._histories.get(
-                session_id, [{"role": "system", "content": system_message}]
-            )
+            self._histories.get(session_id, [{"role": "system", "content": system_message}])
         )
 
     def lock(self, session_id: str) -> asyncio.Lock:
@@ -179,14 +173,18 @@ def resolve_voice(voice: str | None) -> ResolvedVoice:
         return ResolvedVoice(DEFAULT_VOICE, SYSTEM_MESSAGE)
 
     persona_name = LEGACY_VOICE_ALIASES.get(requested.casefold(), requested)
-    persona_dir = next(
-        (
-            path
-            for path in REFERENCE_VOICES_DIR.iterdir()
-            if path.is_dir() and path.name.casefold() == persona_name.casefold()
-        ),
-        None,
-    ) if REFERENCE_VOICES_DIR.is_dir() else None
+    persona_dir = (
+        next(
+            (
+                path
+                for path in REFERENCE_VOICES_DIR.iterdir()
+                if path.is_dir() and path.name.casefold() == persona_name.casefold()
+            ),
+            None,
+        )
+        if REFERENCE_VOICES_DIR.is_dir()
+        else None
+    )
     if persona_dir is None:
         return ResolvedVoice(DEFAULT_VOICE, SYSTEM_MESSAGE)
 
@@ -201,11 +199,7 @@ def resolve_voice(voice: str | None) -> ResolvedVoice:
         logger.exception("Unable to load persona assets for %s", persona_dir.name)
         return ResolvedVoice(DEFAULT_VOICE, SYSTEM_MESSAGE)
 
-    if (
-        not isinstance(manifest, dict)
-        or not prompt
-        or not reference_audio
-    ):
+    if not isinstance(manifest, dict) or not prompt or not reference_audio:
         logger.error("Persona assets are incomplete for %s", persona_dir.name)
         return ResolvedVoice(DEFAULT_VOICE, SYSTEM_MESSAGE)
     return ResolvedVoice(
@@ -296,9 +290,7 @@ def build_app(
 
     client = inference_client if inference_client is not None else InferenceClient.from_env()
     tokens = token_store if token_store is not None else SessionTokens()
-    trusted_server_token = client_secret_auth_token or os.environ.get(
-        "VOICE_WORKER_AUTH_TOKEN"
-    )
+    trusted_server_token = client_secret_auth_token or os.environ.get("VOICE_WORKER_AUTH_TOKEN")
     huggingface_token = os.environ.get("SECRET_HUGGINGFACE_TOKEN")
     if turn_credentials_provider is None:
         if not huggingface_token:
@@ -329,9 +321,7 @@ def build_app(
 
     async def wait_with_heartbeat(task: asyncio.Task[Any]):
         while not task.done():
-            done, _ = await asyncio.wait(
-                {task}, timeout=TURN_HEARTBEAT_SECONDS
-            )
+            done, _ = await asyncio.wait({task}, timeout=TURN_HEARTBEAT_SECONDS)
             if not done:
                 yield SAMPLE_RATE, heartbeat
 
@@ -339,7 +329,9 @@ def build_app(
         turn_started = time.monotonic()
         session_id = get_current_context().webrtc_id
         trace_id = session_trace_ids.get(session_id, session_id)
-        logger.info("[voice-trace] trace_id=%s event=turn.audio.received session=%s", trace_id, session_id)
+        logger.info(
+            "[voice-trace] trace_id=%s event=turn.audio.received session=%s", trace_id, session_id
+        )
         sample_rate, samples = audio
         lock = histories.lock(session_id)
         voice_config = await asyncio.to_thread(
@@ -358,9 +350,7 @@ def build_app(
                 normalized_samples = samples.astype(np.float32)
                 if samples.dtype == np.int16:
                     normalized_samples /= 32768.0
-                input_rms = float(
-                    np.sqrt(np.mean(np.square(normalized_samples, dtype=np.float64)))
-                )
+                input_rms = float(np.sqrt(np.mean(np.square(normalized_samples, dtype=np.float64))))
                 if input_rms < TURN_ACTIVE_AUDIO_RMS_THRESHOLD:
                     if samples.size / sample_rate < TURN_SILENCE_ERROR_DURATION:
                         quiet_turn_audio[session_id] = samples.copy()
@@ -386,7 +376,11 @@ def build_app(
                         TRACE_ID.reset(worker_trace_token)
 
                 turn_task = asyncio.create_task(asyncio.to_thread(transcribe_traced))
-                logger.info("[voice-trace] trace_id=%s event=turn.stage.started stage=stt session=%s", trace_id, session_id)
+                logger.info(
+                    "[voice-trace] trace_id=%s event=turn.stage.started stage=stt session=%s",
+                    trace_id,
+                    session_id,
+                )
                 async for frame in wait_with_heartbeat(turn_task):
                     yield frame
                 transcript = await turn_task
@@ -445,7 +439,13 @@ def build_app(
                             TRACE_ID.reset(worker_trace_token)
 
                     llm_thread = threading.Thread(target=produce_text, daemon=True)
-                    logger.info("[voice-trace] trace_id=%s event=turn.stage.started stage=llm session=%s history_messages=%d input=%s", trace_id, session_id, len(histories.get(session_id, system_message)), json.dumps(transcript, ensure_ascii=False))
+                    logger.info(
+                        "[voice-trace] trace_id=%s event=turn.stage.started stage=llm session=%s history_messages=%d input=%s",
+                        trace_id,
+                        session_id,
+                        len(histories.get(session_id, system_message)),
+                        json.dumps(transcript, ensure_ascii=False),
+                    )
                     llm_thread.start()
                     pending = ""
                     try:
@@ -496,7 +496,12 @@ def build_app(
                         TRACE_ID.reset(worker_trace_token)
 
                 producer_task = asyncio.create_task(asyncio.to_thread(produce_audio))
-                logger.info("[voice-trace] trace_id=%s event=turn.response-pipeline.started session=%s elapsed_ms=%d", trace_id, session_id, round((time.monotonic() - turn_started) * 1000))
+                logger.info(
+                    "[voice-trace] trace_id=%s event=turn.response-pipeline.started session=%s elapsed_ms=%d",
+                    trace_id,
+                    session_id,
+                    round((time.monotonic() - turn_started) * 1000),
+                )
                 total_square_sum = 0.0
                 total_samples = 0
                 audio_chunks = 0
@@ -529,9 +534,7 @@ def build_app(
                     if float(np.max(np.abs(chunk_samples.astype(np.float32)))) < 32:
                         continue
                     audible = True
-                    total_square_sum += float(
-                        np.sum(np.square(chunk_samples.astype(np.float64)))
-                    )
+                    total_square_sum += float(np.sum(np.square(chunk_samples.astype(np.float64))))
                     total_samples += chunk_samples.size
                     audio_chunks += 1
                     if audio_chunks == 1:
@@ -553,16 +556,31 @@ def build_app(
                 )
                 if not audible:
                     raise TurnError("tts", "speech synthesis returned empty or silent audio")
-                logger.info("[voice-trace] trace_id=%s event=turn.audio.completed sample_rate=%d samples=%d output_rms=%.6f elapsed_ms=%d", trace_id, SAMPLE_RATE, total_samples, float(np.sqrt(total_square_sum / total_samples)) if total_samples else 0.0, round((time.monotonic() - turn_started) * 1000))
+                logger.info(
+                    "[voice-trace] trace_id=%s event=turn.audio.completed sample_rate=%d samples=%d output_rms=%.6f elapsed_ms=%d",
+                    trace_id,
+                    SAMPLE_RATE,
+                    total_samples,
+                    float(np.sqrt(total_square_sum / total_samples)) if total_samples else 0.0,
+                    round((time.monotonic() - turn_started) * 1000),
+                )
                 reply = "".join(reply_parts).strip()
                 histories.append(session_id, transcript, reply, system_message)
         except TurnError as error:
-            logger.warning("[voice-trace] trace_id=%s event=turn.failed stage=%s reason=%s", trace_id, error.stage, str(error))
+            logger.warning(
+                "[voice-trace] trace_id=%s event=turn.failed stage=%s reason=%s",
+                trace_id,
+                error.stage,
+                str(error),
+            )
             quiet_turn_audio.pop(session_id, None)
             WebRTCError(f"{error.stage} failed")
             return
         except Exception:
-            logger.exception("[voice-trace] trace_id=%s event=turn.failed stage=tts reason=speech synthesis failed", trace_id)
+            logger.exception(
+                "[voice-trace] trace_id=%s event=turn.failed stage=tts reason=speech synthesis failed",
+                trace_id,
+            )
             WebRTCError("tts failed")
             return
         finally:
@@ -630,22 +648,39 @@ def build_app(
         request: ClientSecretInput, http_request: Request, response: Response
     ) -> ClientSecretOutput:
         trace_id = http_request.headers.get("x-voice-trace-id", "")[:100] or uuid.uuid4().hex
-        logger.info("[voice-trace] trace_id=%s event=client-secrets.request method=POST path=/v1/realtime/client_secrets header_names=authorization,content-type,x-voice-trace-id authorization=%s voice=%s", trace_id, "present-redacted" if http_request.headers.get("authorization") else "absent", request.session.voice if request.session and request.session.voice else "alloy")
+        logger.info(
+            "[voice-trace] trace_id=%s event=client-secrets.request method=POST path=/v1/realtime/client_secrets header_names=authorization,content-type,x-voice-trace-id authorization=%s voice=%s",
+            trace_id,
+            "present-redacted" if http_request.headers.get("authorization") else "absent",
+            request.session.voice if request.session and request.session.voice else "alloy",
+        )
         authorization = http_request.headers.get("authorization", "")
         scheme, _, supplied_token = authorization.partition(" ")
         if not trusted_server_token:
-            logger.warning("[voice-trace] trace_id=%s event=client-secrets.rejected reason=auth_not_configured", trace_id)
+            logger.warning(
+                "[voice-trace] trace_id=%s event=client-secrets.rejected reason=auth_not_configured",
+                trace_id,
+            )
             raise HTTPException(status_code=503, detail="Session authentication is not configured")
         if scheme.casefold() != "bearer" or not hmac.compare_digest(
             supplied_token.encode(), trusted_server_token.encode()
         ):
-            logger.warning("[voice-trace] trace_id=%s event=client-secrets.rejected reason=invalid_server_credential", trace_id)
+            logger.warning(
+                "[voice-trace] trace_id=%s event=client-secrets.rejected reason=invalid_server_credential",
+                trace_id,
+            )
             raise HTTPException(status_code=401, detail="Invalid server credential")
-        logger.info("[voice-trace] trace_id=%s event=client-secrets.authenticated resolving_turn=true", trace_id)
+        logger.info(
+            "[voice-trace] trace_id=%s event=client-secrets.authenticated resolving_turn=true",
+            trace_id,
+        )
         try:
             rtc_configuration = await stream.resolve_rtc_configuration()
         except Exception as error:
-            logger.exception("[voice-trace] trace_id=%s event=client-secrets.failed reason=turn_credentials_unavailable", trace_id)
+            logger.exception(
+                "[voice-trace] trace_id=%s event=client-secrets.failed reason=turn_credentials_unavailable",
+                trace_id,
+            )
             raise HTTPException(
                 status_code=503,
                 detail="TURN credentials are unavailable",
@@ -658,7 +693,12 @@ def build_app(
         requested_voice = request.session.voice if request.session is not None else None
         voice_config = await asyncio.to_thread(resolve_voice, requested_voice)
         token, expires_at = tokens.create(voice_config.name)
-        logger.info("[voice-trace] trace_id=%s event=client-secrets.completed voice=%s token=issued-redacted expires_at=%d", trace_id, voice_config.name, expires_at)
+        logger.info(
+            "[voice-trace] trace_id=%s event=client-secrets.completed voice=%s token=issued-redacted expires_at=%d",
+            trace_id,
+            voice_config.name,
+            expires_at,
+        )
         response.headers["Cache-Control"] = "no-store"
         session = request.session or RealtimeSession()
         session = session.model_copy(update={"voice": voice_config.name})
@@ -673,16 +713,27 @@ def build_app(
     async def realtime_call(request: Request) -> Response:
         trace_id = request.headers.get("x-voice-trace-id", "")[:100] or uuid.uuid4().hex
         started_at = time.monotonic()
-        logger.info("[voice-trace] trace_id=%s event=rtc.offer.request method=POST path=/v1/realtime/calls header_names=authorization,content-type,x-voice-trace-id authorization=%s", trace_id, "present-redacted" if request.headers.get("authorization") else "absent")
+        logger.info(
+            "[voice-trace] trace_id=%s event=rtc.offer.request method=POST path=/v1/realtime/calls header_names=authorization,content-type,x-voice-trace-id authorization=%s",
+            trace_id,
+            "present-redacted" if request.headers.get("authorization") else "absent",
+        )
         authorization = request.headers.get("authorization", "")
         scheme, _, token = authorization.partition(" ")
         if scheme.casefold() != "bearer" or not tokens.validate(token):
-            logger.warning("[voice-trace] trace_id=%s event=rtc.offer.rejected reason=invalid_or_expired_session_token", trace_id)
+            logger.warning(
+                "[voice-trace] trace_id=%s event=rtc.offer.rejected reason=invalid_or_expired_session_token",
+                trace_id,
+            )
             raise HTTPException(status_code=401, detail="Invalid or expired session token")
         form = await request.form()
         sdp = form.get("sdp")
         if not isinstance(sdp, str) or not sdp.strip():
-            logger.warning("[voice-trace] trace_id=%s event=rtc.offer.rejected reason=missing_sdp form_fields=%s", trace_id, sorted(form.keys()))
+            logger.warning(
+                "[voice-trace] trace_id=%s event=rtc.offer.rejected reason=missing_sdp form_fields=%s",
+                trace_id,
+                sorted(form.keys()),
+            )
             raise HTTPException(status_code=422, detail="sdp is required")
         webrtc_id = uuid.uuid4().hex
         voice_name = tokens.voice(token)
@@ -691,7 +742,13 @@ def build_app(
         session_voices[webrtc_id] = voice_name
         session_trace_ids[webrtc_id] = trace_id
         body = Body(sdp=sdp, type="offer", webrtc_id=webrtc_id)
-        logger.info("[voice-trace] trace_id=%s event=rtc.offer.accepted session=%s form_fields=%s sdp_chars=%d sdp=redacted", trace_id, webrtc_id, sorted(form.keys()), len(sdp))
+        logger.info(
+            "[voice-trace] trace_id=%s event=rtc.offer.accepted session=%s form_fields=%s sdp_chars=%d sdp=redacted",
+            trace_id,
+            webrtc_id,
+            sorted(form.keys()),
+            len(sdp),
+        )
         try:
             answer = await stream.offer(body)
         except Exception as error:
@@ -710,11 +767,7 @@ def build_app(
             answer_type = type(answer).__name__
             answer_status = getattr(answer, "status_code", None)
             answer_body = getattr(answer, "body", b"")
-            answer_body_bytes = (
-                len(answer_body)
-                if isinstance(answer_body, bytes)
-                else None
-            )
+            answer_body_bytes = len(answer_body) if isinstance(answer_body, bytes) else None
             logger.error(
                 "[voice-trace] trace_id=%s event=rtc.offer.failed session=%s reason=invalid_answer answer_type=%s answer_status=%s answer_body_bytes=%s answer=redacted",
                 trace_id,

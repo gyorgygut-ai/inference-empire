@@ -119,7 +119,10 @@ class InferenceClient:
             with httpx.Client(
                 timeout=self.timeout if timeout is None else timeout,
                 transport=self.transport,
-                headers={"Authorization": f"Bearer {endpoint.api_key}", "X-Voice-Trace-Id": TRACE_ID.get()},
+                headers={
+                    "Authorization": f"Bearer {endpoint.api_key}",
+                    "X-Voice-Trace-Id": TRACE_ID.get(),
+                },
             ) as client:
                 response = client.post(url, **kwargs)
                 logger.info(
@@ -167,13 +170,29 @@ class InferenceClient:
                 frame_count = wav.getnframes()
                 frame_rate = wav.getframerate()
                 frames = wav.readframes(frame_count)
-                pcm = np.frombuffer(frames, dtype="<i2") if wav.getsampwidth() == 2 else np.array([], dtype=np.int16)
-                audio_rms = float(np.sqrt(np.mean(np.square(pcm.astype(np.float64) / 32768.0)))) if pcm.size else 0.0
+                pcm = (
+                    np.frombuffer(frames, dtype="<i2")
+                    if wav.getsampwidth() == 2
+                    else np.array([], dtype=np.int16)
+                )
+                audio_rms = (
+                    float(np.sqrt(np.mean(np.square(pcm.astype(np.float64) / 32768.0))))
+                    if pcm.size
+                    else 0.0
+                )
                 audio_duration = frame_count / frame_rate if frame_rate else 0.0
                 sample_rate, channels = frame_rate, wav.getnchannels()
         except (wave.Error, EOFError):
             sample_rate, channels, audio_duration, audio_rms = 0, 0, 0.0, 0.0
-        logger.info("[voice-trace] trace_id=%s event=inference.request-payload stage=stt header_names=model,response_format,file content_type=audio/wav bytes=%d sample_rate=%d channels=%d duration_seconds=%.3f rms=%.6f audio=redacted", TRACE_ID.get(), len(audio), sample_rate, channels, audio_duration, audio_rms)
+        logger.info(
+            "[voice-trace] trace_id=%s event=inference.request-payload stage=stt header_names=model,response_format,file content_type=audio/wav bytes=%d sample_rate=%d channels=%d duration_seconds=%.3f rms=%.6f audio=redacted",
+            TRACE_ID.get(),
+            len(audio),
+            sample_rate,
+            channels,
+            audio_duration,
+            audio_rms,
+        )
         response = self._post(
             self.stt,
             "/v1/audio/transcriptions",
@@ -186,7 +205,11 @@ class InferenceClient:
             raise RuntimeError("Audio Transcriptions returned an invalid response") from error
         if not isinstance(text, str) or not text.strip():
             raise RuntimeError("Audio Transcriptions returned an empty transcript")
-        logger.info("[voice-trace] trace_id=%s event=inference.response-payload stage=stt transcript=%s", TRACE_ID.get(), json.dumps(text.strip(), ensure_ascii=False))
+        logger.info(
+            "[voice-trace] trace_id=%s event=inference.response-payload stage=stt transcript=%s",
+            TRACE_ID.get(),
+            json.dumps(text.strip(), ensure_ascii=False),
+        )
         return text.strip()
 
     def complete(self, messages: list[dict[str, str]]) -> str:
@@ -215,14 +238,23 @@ class InferenceClient:
         first_byte = True
         first_content = True
         response_parts: list[str] = []
-        logger.info("[voice-trace] trace_id=%s event=inference.request stage=llm endpoint=%s method=POST path=%s header_names=authorization,content-type authorization=present-redacted messages=%s", TRACE_ID.get(), urlsplit(url).hostname, path, json.dumps(messages, ensure_ascii=False))
+        logger.info(
+            "[voice-trace] trace_id=%s event=inference.request stage=llm endpoint=%s method=POST path=%s header_names=authorization,content-type authorization=present-redacted messages=%s",
+            TRACE_ID.get(),
+            urlsplit(url).hostname,
+            path,
+            json.dumps(messages, ensure_ascii=False),
+        )
         payload = self._completion_payload(messages)
         payload["stream"] = True
         try:
             with httpx.Client(
                 timeout=LLM_TIMEOUT,
                 transport=self.transport,
-                headers={"Authorization": f"Bearer {self.llm.api_key}", "X-Voice-Trace-Id": TRACE_ID.get()},
+                headers={
+                    "Authorization": f"Bearer {self.llm.api_key}",
+                    "X-Voice-Trace-Id": TRACE_ID.get(),
+                },
             ) as client:
                 with client.stream(
                     "POST",
@@ -344,9 +376,7 @@ class InferenceClient:
             "voice": voice,
         }
         if reference_audio is not None:
-            request["reference_audio_base64"] = base64.b64encode(reference_audio).decode(
-                "ascii"
-            )
+            request["reference_audio_base64"] = base64.b64encode(reference_audio).decode("ascii")
         url = self.tts.url.rstrip("/")
         path = "/v1/audio/speech"
         if not url.endswith(path):
@@ -355,12 +385,24 @@ class InferenceClient:
         chunks = 0
         samples_count = 0
         first_byte = True
-        logger.info("[voice-trace] trace_id=%s event=inference.request stage=tts endpoint=%s method=POST path=%s header_names=authorization,content-type authorization=present-redacted voice=%s input=%s reference_audio_present=%s reference_audio_bytes=%d", TRACE_ID.get(), urlsplit(url).hostname, path, json.dumps(voice), json.dumps(text, ensure_ascii=False), reference_audio is not None, len(reference_audio or b""))
+        logger.info(
+            "[voice-trace] trace_id=%s event=inference.request stage=tts endpoint=%s method=POST path=%s header_names=authorization,content-type authorization=present-redacted voice=%s input=%s reference_audio_present=%s reference_audio_bytes=%d",
+            TRACE_ID.get(),
+            urlsplit(url).hostname,
+            path,
+            json.dumps(voice),
+            json.dumps(text, ensure_ascii=False),
+            reference_audio is not None,
+            len(reference_audio or b""),
+        )
         try:
             with httpx.Client(
                 timeout=TTS_TIMEOUT,
                 transport=self.transport,
-                headers={"Authorization": f"Bearer {self.tts.api_key}", "X-Voice-Trace-Id": TRACE_ID.get()},
+                headers={
+                    "Authorization": f"Bearer {self.tts.api_key}",
+                    "X-Voice-Trace-Id": TRACE_ID.get(),
+                },
             ) as client:
                 with client.stream("POST", url, json=request) as response:
                     logger.info(
@@ -380,9 +422,7 @@ class InferenceClient:
                             "Audio Speech returned an invalid sample rate"
                         ) from error
                     if sample_rate != 24_000:
-                        raise RuntimeError(
-                            "Audio Speech returned an unsupported sample rate"
-                        )
+                        raise RuntimeError("Audio Speech returned an unsupported sample rate")
                     pending = bytearray()
                     for data in response.iter_bytes():
                         if first_byte and data:
@@ -402,9 +442,7 @@ class InferenceClient:
                             samples_count += len(samples)
                             yield samples
                     if pending:
-                        raise RuntimeError(
-                            "Audio Speech ended with an incomplete PCM sample"
-                        )
+                        raise RuntimeError("Audio Speech ended with an incomplete PCM sample")
                     logger.info(
                         "[voice-trace] trace_id=%s event=inference.stream-completed stage=tts chunks=%d samples=%d elapsed_ms=%d",
                         TRACE_ID.get(),

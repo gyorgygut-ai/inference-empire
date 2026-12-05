@@ -29,10 +29,7 @@ def make_wav(samples: np.ndarray | None = None) -> bytes:
     if samples is None:
         duration = 0.5
         samples = (
-            0.2
-            * np.sin(
-                2 * np.pi * 440 * np.arange(int(SAMPLE_RATE * duration)) / SAMPLE_RATE
-            )
+            0.2 * np.sin(2 * np.pi * 440 * np.arange(int(SAMPLE_RATE * duration)) / SAMPLE_RATE)
         ).astype(np.float32)
     buffer = io.BytesIO()
     sf.write(buffer, samples, SAMPLE_RATE, format="WAV", subtype="PCM_16")
@@ -165,9 +162,7 @@ def test_authentication_and_ephemeral_session(worker):
     assert result["session"]["voice"] == "alloy"
     assert result["rtc_configuration"]["iceServers"][0]["urls"][0].startswith("turn:")
     assert "credentialType" not in result["rtc_configuration"]["iceServers"][0]
-    assert result["rtc_configuration"]["iceServers"][1] == {
-        "urls": ["stun:stub.example.com:3478"]
-    }
+    assert result["rtc_configuration"]["iceServers"][1] == {"urls": ["stun:stub.example.com:3478"]}
     rejected_call = client.post(
         "/v1/realtime/calls",
         headers={"Authorization": "Bearer invalid"},
@@ -273,16 +268,12 @@ def test_session_tokens_expire(monkeypatch):
     assert not tokens.validate(token)
 
 
-
 def process_turn(app, session_id: str, samples: np.ndarray, channel: StubDataChannel):
     async def run():
         context_token = current_context.set(Context(webrtc_id=session_id))
         channel_token = current_channel.set(channel)
         try:
-            return [
-                item
-                async for item in app.state.turn_handler((SAMPLE_RATE, samples))
-            ]
+            return [item async for item in app.state.turn_handler((SAMPLE_RATE, samples))]
         finally:
             await asyncio.sleep(0.01)
             current_channel.reset(channel_token)
@@ -326,9 +317,7 @@ def test_build_app_handler_audio_history_failure_and_cleanup(worker):
     assert len(bounded_history) <= MAX_HISTORY_MESSAGES + 1
 
     app.state.stream.clean_up("session-a")
-    assert app.state.histories.get("session-a") == [
-        {"role": "system", "content": SYSTEM_MESSAGE}
-    ]
+    assert app.state.histories.get("session-a") == [{"role": "system", "content": SYSTEM_MESSAGE}]
 
 
 def test_handler_emits_audio_before_tts_generation_finishes(worker):
@@ -504,12 +493,8 @@ def test_inference_client_sends_history_to_llm():
             json={"choices": [{"message": {"content": "fixture reply"}}]},
         )
 
-    endpoint = InferenceEndpoint(
-        "http://127.0.0.1:3100", "router-key", "openai/gpt-oss-20b", 256
-    )
-    client = InferenceClient(
-        endpoint, endpoint, endpoint, transport=httpx.MockTransport(respond)
-    )
+    endpoint = InferenceEndpoint("http://127.0.0.1:3100", "router-key", "openai/gpt-oss-20b", 256)
+    client = InferenceClient(endpoint, endpoint, endpoint, transport=httpx.MockTransport(respond))
     history = [
         {"role": "system", "content": "system prompt"},
         {"role": "user", "content": "previous turn"},
@@ -545,12 +530,8 @@ def test_inference_client_streams_llm_content_events():
             ),
         )
 
-    endpoint = InferenceEndpoint(
-        "http://127.0.0.1:3100", "router-key", "openai/gpt-oss-20b", 256
-    )
-    client = InferenceClient(
-        endpoint, endpoint, endpoint, transport=httpx.MockTransport(respond)
-    )
+    endpoint = InferenceEndpoint("http://127.0.0.1:3100", "router-key", "openai/gpt-oss-20b", 256)
+    client = InferenceClient(endpoint, endpoint, endpoint, transport=httpx.MockTransport(respond))
 
     assert list(client.stream_complete([{"role": "user", "content": "hello"}])) == [
         "first ",
@@ -599,9 +580,7 @@ def test_inference_client_yields_pcm_chunks_before_tts_stream_finishes():
 
     np.testing.assert_array_equal(next(chunks), np.array([8192], dtype=np.int16))
     assert not stream.finished
-    np.testing.assert_array_equal(
-        next(chunks), np.array([-8192, 16384], dtype=np.int16)
-    )
+    np.testing.assert_array_equal(next(chunks), np.array([-8192, 16384], dtype=np.int16))
     assert stream.finished
     with pytest.raises(StopIteration):
         next(chunks)
@@ -636,9 +615,7 @@ def test_inference_client_sends_persona_reference_wav():
     list(client.stream_speak("reply", "GUT", reference_audio))
 
     payload = json.loads(requests[0].content)
-    assert payload["reference_audio_base64"] == base64.b64encode(reference_audio).decode(
-        "ascii"
-    )
+    assert payload["reference_audio_base64"] == base64.b64encode(reference_audio).decode("ascii")
     assert "conditioning_base64" not in payload
     assert "settings" not in payload
     assert requests[0].url.path == "/v1/audio/speech"

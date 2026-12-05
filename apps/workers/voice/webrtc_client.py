@@ -29,9 +29,7 @@ async def initiate_session(trusted_token: str) -> dict:
         return response.json()
 
 
-async def establish_call(
-    ephemeral_token: str, sdp_offer: str, trace_id: str | None = None
-) -> str:
+async def establish_call(ephemeral_token: str, sdp_offer: str, trace_id: str | None = None) -> str:
     """Establish WebRTC call with ephemeral token and SDP offer.
 
     Mirrors browser FormData POST. The worker responds with raw SDP.
@@ -249,9 +247,7 @@ async def execute_turn(
 
     if pc.localDescription is None or not pc.localDescription.sdp:
         raise RuntimeError("Unable to create WebRTC offer")
-    sdp_answer = await establish_call(
-        ephemeral_token, pc.localDescription.sdp, trace_id=trace_id
-    )
+    sdp_answer = await establish_call(ephemeral_token, pc.localDescription.sdp, trace_id=trace_id)
 
     await pc.setRemoteDescription(RTCSessionDescription(sdp=sdp_answer, type="answer"))
     try:

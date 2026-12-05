@@ -24,7 +24,7 @@ GENERATION_SEED = 2026
 BENCHMARK_TEXT = (
     "Early this morning, bright blue birds flew over the quiet garden. Could you bring the small "
     "silver box from the kitchen? Wait, did you hear that? A quick knock came from the front "
-    "door! She laughed and said, \"I'm glad you stayed; we still have plenty of time.\" By "
+    'door! She laughed and said, "I\'m glad you stayed; we still have plenty of time." By '
     "sunset, the rain had stopped, and the whole street smelled fresh."
 )
 SAMPLE_RATE = 24_000
@@ -39,18 +39,29 @@ def load_models(token: str) -> tuple[Any, Any, Any, str, float, float]:
     torch = cast("Any", importlib.import_module("torch"))
     hub = importlib.import_module("huggingface_hub")
     hub.login(token=token, add_to_git_credential=False)
-    device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+    device = (
+        "cuda"
+        if torch.cuda.is_available()
+        else "mps"
+        if torch.backends.mps.is_available()
+        else "cpu"
+    )
     pocket_tts = importlib.import_module("pocket_tts")
-    verifier_type = importlib.import_module(
-        "speechbrain.inference.speaker"
-    ).SpeakerRecognition
+    verifier_type = importlib.import_module("speechbrain.inference.speaker").SpeakerRecognition
     model_seconds = time.perf_counter() - started
     verifier = verifier_type.from_hparams(
         source=SPEAKER_MODEL_ID,
         savedir=Path.home() / ".cache" / "speechbrain" / "spkrec-ecapa-voxceleb",
         run_opts={"device": device},
     )
-    return pocket_tts.TTSModel, verifier, torch, device, model_seconds, time.perf_counter() - started - model_seconds
+    return (
+        pocket_tts.TTSModel,
+        verifier,
+        torch,
+        device,
+        model_seconds,
+        time.perf_counter() - started - model_seconds,
+    )
 
 
 def _resample(audio: Any, source_rate: int, target_rate: int) -> Any:
@@ -60,9 +71,9 @@ def _resample(audio: Any, source_rate: int, target_rate: int) -> Any:
     import numpy as np
 
     divisor = int(np.gcd(source_rate, target_rate))
-    return scipy_signal.resample_poly(
-        audio, target_rate // divisor, source_rate // divisor
-    ).astype(np.float32)
+    return scipy_signal.resample_poly(audio, target_rate // divisor, source_rate // divisor).astype(
+        np.float32
+    )
 
 
 def generate_audio(
@@ -73,6 +84,7 @@ def generate_audio(
     frames_after_eos: int | None = None,
 ) -> Any:
     import numpy as np
+
     soundfile = importlib.import_module("soundfile")
 
     samples, sample_rate = soundfile.read(reference_path, dtype="float32", always_2d=True)
@@ -132,6 +144,7 @@ def score_iteration(
     frames_after_eos: int | None = None,
 ) -> float:
     import numpy as np
+
     soundfile = importlib.import_module("soundfile")
 
     voice_dir = voice_dir.expanduser().resolve(strict=True)
@@ -195,13 +208,19 @@ def score_iteration(
         "output_file": str(output_path),
     }
     manifest["score_history"].append(entry)
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    logger.info("%s temp=%.2f similarity=%.6f output=%s", voice_dir.name, temperature, score, output_path)
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    logger.info(
+        "%s temp=%.2f similarity=%.6f output=%s", voice_dir.name, temperature, score, output_path
+    )
     return score
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate and score Pocket TTS reference-voice samples.")
+    parser = argparse.ArgumentParser(
+        description="Generate and score Pocket TTS reference-voice samples."
+    )
     parser.add_argument("voice_dirs", nargs="+", type=Path)
     parser.add_argument("--temperature", action="append", type=float, dest="temperatures")
     parser.add_argument("--sampler-decode-steps", type=int, default=1)
@@ -227,7 +246,12 @@ def main() -> None:
         parser.error("--frames-after-eos must not be negative")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     model_type, verifier, torch, device, model_seconds, verifier_seconds = load_models(token)
-    logger.info("Loaded Pocket TTS and SpeechBrain on %s (%.2fs, %.2fs)", device, model_seconds, verifier_seconds)
+    logger.info(
+        "Loaded Pocket TTS and SpeechBrain on %s (%.2fs, %.2fs)",
+        device,
+        model_seconds,
+        verifier_seconds,
+    )
     for temperature in temperatures:
         model = model_type.load_model(
             language=args.language,

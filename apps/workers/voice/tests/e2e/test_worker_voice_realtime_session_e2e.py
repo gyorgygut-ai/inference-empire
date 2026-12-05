@@ -21,6 +21,7 @@ def _audio_metrics(audio_bytes: bytes) -> tuple[float, float]:
 
 def _load_happy_audio() -> bytes:
     import wave
+
     path = os.path.join(os.path.dirname(__file__), "..", "fixtures", "happy_turn.wav")
     with wave.open(path, "rb") as wav:
         nchannels = wav.getnchannels()

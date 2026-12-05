@@ -64,7 +64,9 @@ def voice_dir(tmp_path: Path) -> Path:
 def test_pocket_tts_trial_saves_audio_and_appends_pocket_score(voice_dir, tmp_path, monkeypatch):
     import tools.score_reference_voice as scorer
 
-    monkeypatch.setattr(scorer, "generate_audio", lambda *_args: np.ones(24_000, dtype=np.float32) * 0.1)
+    monkeypatch.setattr(
+        scorer, "generate_audio", lambda *_args: np.ones(24_000, dtype=np.float32) * 0.1
+    )
     monkeypatch.setattr(scorer, "_resample", lambda audio, *_rates: audio)
     score = score_iteration(
         voice_dir,
